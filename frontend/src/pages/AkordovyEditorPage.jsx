@@ -152,7 +152,16 @@ export default function AkordovyEditorPage() {
             <Link to={`/pisne/${verze.pisen}/ctecka?verze=${verze.id}`} className="btn btn-secondary">
               Otevřít ve čtečce
             </Link>
-            <a href={`/api/verze-pisni/${verze.id}/soubor/`} className="btn btn-secondary">
+            {/* Nová karta: server posílá PDF jako `inline` (viz
+                soubory.py), takže bez toho by odkaz přepnul tuhle kartu do
+                prohlížeče PDF a editor by zmizel — u neuložených změn
+                dokonce přes varování o odchodu ze stránky. */}
+            <a
+              href={`/api/verze-pisni/${verze.id}/soubor/`}
+              className="btn btn-secondary"
+              target="_blank"
+              rel="noopener"
+            >
               Stáhnout PDF
             </a>
           </>
