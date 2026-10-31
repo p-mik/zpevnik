@@ -58,3 +58,6 @@ Thumbs.db
 # v produkci se /opt/zpevnik/media váže na skutečnou cestu na serveru, tady
 # na Windows to samo o sobě nedrží obsah mezi restarty Docker Desktopu.
 docker-compose.override.yml
+
+# Lokální zadání a MusicXML (nemají jít do repa)
+files/
