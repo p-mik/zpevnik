@@ -10,7 +10,10 @@
 // repetice, NEBO HNED ZA NÍ (viz zkontrolujVyberProVoltu, stejná kontrola
 // jako na serveru v serializers.AkordovyZapisSerializer.validate).
 
-export const PRAZDNY_ZAPIS = { schema: 2, takt: { dob: 4, hodnota: 4 }, tempo: null, sekce: [] }
+// Schéma 3 = schéma 2 + nepovinný `sekce[].typ` (typ sekce → barva akordů,
+// viz akordyTypy.js). Server přijímá 2 i 3, frontend od teď posílá 3.
+export const SCHEMA_ZAPISU = 3
+export const PRAZDNY_ZAPIS = { schema: SCHEMA_ZAPISU, takt: { dob: 4, hodnota: 4 }, tempo: null, sekce: [] }
 
 export const TAKTY_PRESETY = [
   { dob: 2, hodnota: 4, popisek: '2/4' },
@@ -52,6 +55,17 @@ export function novaSekce(dob) {
 // takty). Jednu z variant "+ Přidat sekci" v AkordovyMrizka.
 export function novaSekceBezRadku() {
   return { nazev: '', radky: [], repetice: [], volty: [] }
+}
+
+// Výslovný typ sekce (barva akordů). `null`/prázdný = zpět na automatické
+// odvození z názvu — klíč `typ` se pak z sekce SMAŽE (odvozená hodnota se
+// neukládá, viz akordyTypy.efektivniTyp).
+export function nastavTypSekce(sekce, typ) {
+  if (!typ) {
+    const { typ: _zahozeno, ...zbytek } = sekce
+    return zbytek
+  }
+  return { ...sekce, typ }
 }
 
 // --- efektivní takt taktu v řádku (vlastní přepis, nebo výchozí) ---
@@ -465,6 +479,9 @@ export function rozdelSekciOdRadku(sekce, radekIdx) {
   }
   const nova = {
     nazev: '',
+    // Výslovně zvolený typ (barva) platí i pro druhou půlku — jinak by
+    // bezejmenná sekce spadla na "jine".
+    ...(sekce.typ ? { typ: sekce.typ } : {}),
     radky: sekce.radky.slice(radekIdx),
     repetice: dolniRepetice,
     volty: dolniVolty,
@@ -482,6 +499,7 @@ export function spojSeSPredchozi(predchozi, aktualni) {
   const posunUseku = (u) => ({ ...u, od_taktu: u.od_taktu + posun, do_taktu: u.do_taktu + posun })
   return {
     nazev: predchozi.nazev,
+    ...(predchozi.typ ? { typ: predchozi.typ } : {}),
     radky: [...predchozi.radky, ...aktualni.radky],
     repetice: [...predchozi.repetice, ...aktualni.repetice.map(posunUseku)],
     volty: [...(predchozi.volty || []), ...(aktualni.volty || []).map(posunUseku)],

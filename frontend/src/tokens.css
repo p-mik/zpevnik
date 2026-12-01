@@ -41,6 +41,16 @@
      stejná zlomková šířka pole vypadala na iPadu a PC jinak "naplněná". */
   --font-mono: 'JetBrains Mono', 'Courier New', monospace;
 
+  /* Barvy akordů podle typu sekce (akordový zápis, schéma 3). MUSÍ sedět s
+     PALETA_AKORDU v zpevnik/akordy_typy.py (barvy v generovaném PDF). */
+  --akordy-sloka: #2e3a8c;
+  --akordy-pre: #8e3fa3;
+  --akordy-ref: #d7262b;
+  --akordy-zelena: #1b7a4b; /* intro, mezihra, sólo, outro */
+  --akordy-spec: #d9571a;
+  --akordy-jine: #181611;
+  --akordy-seda: #86867f; /* neakordový text, názvy sekcí, čáry (v PDF) */
+
   --text-xs: 0.8125rem;
   --text-sm: 0.9375rem;
   --text-base: 1.0625rem;

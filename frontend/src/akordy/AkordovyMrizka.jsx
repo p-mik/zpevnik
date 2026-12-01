@@ -29,12 +29,40 @@ import {
   IkonaSpojitSPredchozi,
 } from './AkordyIkony'
 import AkordovyToolbar from './AkordovyToolbar'
+import { TYPY_SEKCE, TYP_POPISKY, barvaTypuVar, efektivniTyp, odvodTypSekce, rozlozBunku } from './akordyTypy'
 import RepeticePopover from './RepeticePopover'
 import VoltaPopover from './VoltaPopover'
 import ZmenitTaktPopover from './ZmenitTaktPopover'
 import './AkordovyMrizka.css'
 
 const NAZEV_SEKCE_PLACEHOLDER = 'Název sekce'
+
+// Barva sekce (proužek vlevo + akordy v buňkách) jako CSS proměnná na bloku
+// sekce — hodnota je odkaz na token --akordy-* (tokens.css), nic natvrdo.
+function stylSekce(sekce) {
+  return { '--akordy-barva-sekce': barvaTypuVar(efektivniTyp(sekce)) }
+}
+
+// Přepínač typu sekce. První volba "auto (…)" = typ odvozený z názvu (klíč
+// `typ` v datech chybí), ostatní volby ho nastaví výslovně.
+function TypSekceSelect({ sekce, sekceIdx, onNastavTypSekce }) {
+  return (
+    <select
+      className="akordy-typ-select"
+      value={sekce.typ || ''}
+      onChange={(e) => onNastavTypSekce(sekceIdx, e.target.value || null)}
+      aria-label={`Typ sekce ${sekceIdx + 1} (barva akordů)`}
+      title="Typ sekce — určuje barvu akordů"
+    >
+      <option value="">{`auto (${TYP_POPISKY[odvodTypSekce(sekce.nazev)].toLowerCase()})`}</option>
+      {TYPY_SEKCE.map((typ) => (
+        <option key={typ} value={typ}>
+          {TYP_POPISKY[typ]}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 // Zadání (docs/zadani_redesign_akordovy_zapis.md bod 4) mluví o "pevné
 // šířce ~216px" na takt, ale doslova jen pro výchozí 4dobý takt — jinak
@@ -83,6 +111,7 @@ export default function AkordovyMrizka({
   zapis,
   onUpravBunku,
   onNastavNazevSekce,
+  onNastavTypSekce,
   onPridejTakt,
   onSmazTakt,
   onVlozRadekPo,
@@ -401,7 +430,7 @@ export default function AkordovyMrizka({
             // byl regres funkčnosti, ne jen vzhledu, takže zůstávají, jen
             // zaskládané za linku jako malé ikony/odkaz.
             return (
-              <div key={sekceIdx} className="akordy-nadpis-radek">
+              <div key={sekceIdx} className="akordy-nadpis-radek" style={stylSekce(sekce)}>
                 <div className="akordy-sekce-presun">
                   {!jePrvni && (
                     <button
@@ -438,6 +467,7 @@ export default function AkordovyMrizka({
                   onChange={(e) => onNastavNazevSekce(sekceIdx, e.target.value)}
                   aria-label={`Název sekce ${sekceIdx + 1}`}
                 />
+                <TypSekceSelect sekce={sekce} sekceIdx={sekceIdx} onNastavTypSekce={onNastavTypSekce} />
                 <span className="akordy-nadpis-linka" aria-hidden="true" />
                 <button
                   type="button"
@@ -481,7 +511,7 @@ export default function AkordovyMrizka({
           }
 
           return (
-          <div key={sekceIdx} className="akordy-sekce-blok">
+          <div key={sekceIdx} className="akordy-sekce-blok" style={stylSekce(sekce)}>
             <div className="akordy-sekce-hlavicka">
               <div className="akordy-sekce-presun">
                 {!jePrvni && (
@@ -519,6 +549,7 @@ export default function AkordovyMrizka({
                 onChange={(e) => onNastavNazevSekce(sekceIdx, e.target.value)}
                 aria-label={`Název sekce ${sekceIdx + 1}`}
               />
+              <TypSekceSelect sekce={sekce} sekceIdx={sekceIdx} onNastavTypSekce={onNastavTypSekce} />
               <span className="akordy-sekce-meta">{metaSekce(sekce)}</span>
               {sekce.repetice.map((rep, repIdx) => (
                 <span key={repIdx} className="akordy-sekce-badge-repetice">
@@ -648,6 +679,8 @@ export default function AkordovyMrizka({
                                     type="text"
                                     placeholder=" "
                                     className={`akordy-bunka${
+                                      rozlozBunku(text).druh === 'text' ? ' akordy-bunka-text' : ''
+                                    }${
                                       vyberObsahuje(vyber, {
                                         sekceIdx,
                                         radekIdx,

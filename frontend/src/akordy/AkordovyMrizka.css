@@ -37,6 +37,9 @@
    hlavička přesně 40px i s okrajem na celou šířku bloku. */
 .akordy-sekce-blok {
   border: 1px solid var(--ink);
+  /* Barevný proužek vlevo v barvě typu sekce (viz stylSekce v
+     AkordovyMrizka.jsx; token --akordy-* z tokens.css). */
+  border-left: 3px solid var(--akordy-barva-sekce, var(--ink));
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -104,6 +107,18 @@
 .akordy-sekce-nazev {
   font-size: 15px;
   letter-spacing: 0.08em;
+}
+
+.akordy-typ-select {
+  flex-shrink: 0;
+  font-family: var(--font-ar-body);
+  font-size: 12px;
+  padding: 2px 4px;
+  border: 1px solid var(--hair-2);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--akordy-barva-sekce, var(--ink));
+  font-weight: 600;
 }
 
 .akordy-sekce-meta {
@@ -266,6 +281,8 @@
 /* "Nadpis" — sekce s radky:[] (viz AkordovyMrizka.jsx), BEZ boxu: štíhlý
    řádek 36px, název, vodorovná linka přes zbytek šířky, akce napravo. */
 .akordy-nadpis-radek {
+  border-left: 3px solid var(--akordy-barva-sekce, var(--ink));
+  padding-left: 4px;
   display: flex;
   align-items: center;
   align-self: stretch;
@@ -455,9 +472,10 @@
   min-width: 0;
   field-sizing: content;
   padding: 0 4px 9px 8px;
-  font-family: var(--font-ar-display);
-  font-weight: 500;
-  font-size: 19px;
+  /* Akord = JetBrains Mono Bold v barvě typu sekce (jako v PDF). */
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 17px;
   text-align: left;
   border: none;
   background: transparent;
@@ -465,7 +483,15 @@
   background-size: 10px 1px;
   background-repeat: no-repeat;
   background-position: left 8px bottom 8px;
-  color: var(--ink);
+  color: var(--akordy-barva-sekce, var(--ink));
+}
+/* Neakordový text v buňce (nerozpoznaný akord, text v uvozovkách) — šedá
+   kurzíva jako v PDF. Bas `X/Y` a stopka `!` se v editoru ukazují jen jako
+   prostý text v barvě akordu (index a tečka jsou až v PDF). */
+.akordy-bunka-text {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--akordy-seda);
 }
 .akordy-bunka:not(:placeholder-shown) {
   background-image: none;

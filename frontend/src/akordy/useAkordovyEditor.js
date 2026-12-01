@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import { extractErrorMessage } from '../api/errors'
 import {
   PRAZDNY_ZAPIS,
+  SCHEMA_ZAPISU,
   aplikujZmenuTaktuNaVyber,
   aplikujZmenuVychozihoTaktu,
   duplikujSekci,
@@ -10,6 +11,7 @@ import {
   novaSekceBezRadku,
   novyRadek,
   novyTakt,
+  nastavTypSekce as nastavTypSekceModel,
   odeberTaktZeSekce,
   posunSekciVPoli,
   pridejTaktDoRadku,
@@ -90,6 +92,13 @@ export function useAkordovyEditor(verzeId) {
 
   const smazSekci = useCallback((sekceIdx) => {
     setZapis((prev) => ({ ...prev, sekce: prev.sekce.filter((_, i) => i !== sekceIdx) }))
+  }, [])
+
+  const nastavTypSekce = useCallback((sekceIdx, typ) => {
+    setZapis((prev) => ({
+      ...prev,
+      sekce: prev.sekce.map((s, i) => (i === sekceIdx ? nastavTypSekceModel(s, typ) : s)),
+    }))
   }, [])
 
   const nastavNazevSekce = useCallback((sekceIdx, text) => {
@@ -268,7 +277,12 @@ export function useAkordovyEditor(verzeId) {
     setUkladam(true)
     setChyba(null)
     try {
-      const odpoved = await api.put(`/api/verze-pisni/${verzeId}/akordy/`, zapis)
+      // Frontend vždycky ukládá schéma 3 (starší zápis schématu 2 se při
+      // uložení jen přepíše na 3, obsah je kompatibilní).
+      const odpoved = await api.put(`/api/verze-pisni/${verzeId}/akordy/`, {
+        ...zapis,
+        schema: SCHEMA_ZAPISU,
+      })
       const data = odpoved?.akordy ?? zapis
       setZapis(data)
       setUlozeno(JSON.stringify(data))
@@ -296,6 +310,7 @@ export function useAkordovyEditor(verzeId) {
     pridejSekciBezRadku,
     smazSekci,
     nastavNazevSekce,
+    nastavTypSekce,
     rozdelSekci,
     spojSePredchozi,
     posunSekci,
