@@ -2,6 +2,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from rest_framework import serializers
 
+from .akordy_typy import TYPY_SEKCE
 from .models import (
     Anotace,
     Pisen,
@@ -146,8 +147,14 @@ class AnotaceSerializer(serializers.ModelSerializer):
 # něj vygenerovaný artefakt (viz VerzePisneViewSet.akordy).
 #
 # Schéma 1 (fáze 1–2) se NEPODPORUJE ani nepřevádí — v produkci nikdy nic
-# nebylo pushnuto, takže není co migrovat (viz zadání úprav). `schema` je
-# napevno 2; jakýkoliv jiný zápis serializer rovnou odmítne.
+# nebylo pushnuto, takže není co migrovat (viz zadání úprav). `schema` smí být
+# 2 nebo 3; jakýkoliv jiný zápis serializer rovnou odmítne.
+#
+# Schéma 3 (PC_zpevnik_akordy_v3_f1.md) = schéma 2 + nepovinné `sekce[].typ`
+# (intro/sloka/pre/ref/mezi/solo/spec/outro/jine — určuje barvu akordů). Ukládá
+# se, co přišlo; chybí-li `typ`, odvozuje se až při renderu z názvu sekce
+# (viz akordy_typy.odvod_typ_sekce) — odvozená hodnota se NEUKLÁDÁ. Starší
+# schéma 2 zůstává platné a čte se beze změny.
 #
 # Sekce je teď blok, ne popisek řádku: `sekce[]` → `radky[]` → `takty[]` →
 # `bunky[]`. `takty[].takt` je VOLITELNÝ přepis výchozího taktu (viz
@@ -234,10 +241,13 @@ class SekceSerializer(serializers.Serializer):
     radky = RadekZapisuSerializer(many=True, allow_empty=True)
     repetice = RepeticeSerializer(many=True, required=False, default=list)
     volty = VoltaSerializer(many=True, required=False, default=list)
+    # Nepovinný — chybí-li, typ se odvozuje z názvu až při renderu (viz
+    # komentář nad MAX_RADKU_AKORDY), nikdy se nedoplňuje do uložených dat.
+    typ = serializers.ChoiceField(choices=TYPY_SEKCE, required=False)
 
 
 class AkordovyZapisSerializer(serializers.Serializer):
-    schema = serializers.IntegerField(min_value=2, max_value=2)
+    schema = serializers.IntegerField(min_value=2, max_value=3)
     takt = TaktSerializer()
     tempo = serializers.IntegerField(min_value=20, max_value=400, required=False, allow_null=True)
     sekce = SekceSerializer(many=True, allow_empty=True)
