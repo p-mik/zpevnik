@@ -1540,12 +1540,23 @@ class AkordyPdfMrizkaTests(TestCase):
     def test_dlouhy_akord_rozsiri_dobu_na_sirku_textu_plus_rezervu(self):
         from reportlab.pdfbase import pdfmetrics
 
-        from zpevnik.akordy_pdf import FONT_AKORD, REZERVA_MEZI_AKORDY, _sirka_doby, _zaregistruj_fonty
+        from zpevnik.akordy_pdf import (
+            BAS_POMER_VELIKOSTI,
+            FONT_AKORD,
+            REZERVA_MEZI_AKORDY,
+            _sirka_doby,
+            _zaregistruj_fonty,
+        )
 
         _zaregistruj_fonty()
         text = "Gmaj7/D"
         sirka = _sirka_doby(text, 20, 17.5)
-        ocekavana = pdfmetrics.stringWidth(text, FONT_AKORD, 17.5) + REZERVA_MEZI_AKORDY
+        # Akord celou velikostí + bas ("/D") zmenšený — tak se i kreslí.
+        ocekavana = (
+            pdfmetrics.stringWidth("Gmaj7", FONT_AKORD, 17.5)
+            + pdfmetrics.stringWidth("/D", FONT_AKORD, 17.5 * BAS_POMER_VELIKOSTI)
+            + REZERVA_MEZI_AKORDY
+        )
         self.assertGreater(sirka, 20)
         self.assertAlmostEqual(sirka, ocekavana)
 
@@ -2814,3 +2825,199 @@ class ImportMusicXmlApiTests(TestCase):
         self.assertIn(
             response.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
         )
+
+
+# --- Akordy v3, fáze F1 (PC_zpevnik_akordy_v3_f1.md) ---
+
+AKORDY_TYPY_PRIPADY = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "tests",
+    "fixtures",
+    "akordy_typy_pripady.json",
+)
+AKORDY_UKAZKA_V3 = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "akordy_ukazka_v3.json"
+)
+
+
+def _nacti_json(cesta):
+    with open(cesta, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class AkordyTypySekceTests(TestCase):
+    """Odvození typu sekce z názvu — STEJNÁ sada případů jako vitest
+    (tests/fixtures/akordy_typy_pripady.json)."""
+
+    def test_odvozeni_typu_z_nazvu(self):
+        from zpevnik.akordy_typy import odvod_typ_sekce
+
+        for nazev, typ in _nacti_json(AKORDY_TYPY_PRIPADY)["typ_sekce"]:
+            with self.subTest(nazev=nazev):
+                self.assertEqual(odvod_typ_sekce(nazev), typ)
+
+    def test_vyslovny_typ_ma_prednost_pred_nazvem(self):
+        from zpevnik.akordy_typy import efektivni_typ
+
+        self.assertEqual(efektivni_typ({"nazev": "night", "typ": "ref"}), "ref")
+        self.assertEqual(efektivni_typ({"nazev": "Refrén"}), "ref")
+
+    def test_paleta_ma_vsechny_typy(self):
+        from zpevnik.akordy_typy import PALETA_AKORDU, TYPY_SEKCE
+
+        self.assertEqual(set(PALETA_AKORDU), set(TYPY_SEKCE))
+
+
+class AkordyRozborBunkyTests(TestCase):
+    """Regex akordu — STEJNÁ sada případů jako vitest."""
+
+    def test_rozbor_bunky(self):
+        from zpevnik.akordy_typy import rozloz_bunku
+
+        for text, druh, akord, bas, stopka, vykresli in _nacti_json(AKORDY_TYPY_PRIPADY)["bunka"]:
+            with self.subTest(text=text):
+                r = rozloz_bunku(text)
+                self.assertEqual(r["druh"], druh)
+                self.assertEqual(r["akord"], akord)
+                self.assertEqual(r["bas"], bas)
+                self.assertEqual(r["stopka"], stopka)
+                if druh == "text":
+                    self.assertEqual(r["text"], vykresli)
+
+
+class AkordovyZapisSchema3Tests(TestCase):
+    def zaklad(self, schema=3, **sekce_extra):
+        sekce = {"nazev": "Sloka", "radky": [{"takty": [{"bunky": ["A", "", "", ""]}]}]}
+        sekce.update(sekce_extra)
+        return {"schema": schema, "takt": {"dob": 4, "hodnota": 4}, "sekce": [sekce]}
+
+    def test_schema_2_i_3_projde(self):
+        for schema in (2, 3):
+            with self.subTest(schema=schema):
+                s = AkordovyZapisSerializer(data=self.zaklad(schema=schema))
+                self.assertTrue(s.is_valid(), s.errors)
+
+    def test_schema_1_a_4_neprojde(self):
+        for schema in (1, 4):
+            with self.subTest(schema=schema):
+                self.assertFalse(AkordovyZapisSerializer(data=self.zaklad(schema=schema)).is_valid())
+
+    def test_platny_typ_projde_a_ulozi_se(self):
+        s = AkordovyZapisSerializer(data=self.zaklad(typ="ref"))
+        self.assertTrue(s.is_valid(), s.errors)
+        self.assertEqual(s.validated_data["sekce"][0]["typ"], "ref")
+
+    def test_neplatny_typ_neprojde(self):
+        self.assertFalse(AkordovyZapisSerializer(data=self.zaklad(typ="bridge")).is_valid())
+
+    def test_chybejici_typ_se_nedoplnuje(self):
+        s = AkordovyZapisSerializer(data=self.zaklad())
+        self.assertTrue(s.is_valid(), s.errors)
+        self.assertNotIn("typ", s.validated_data["sekce"][0])
+
+
+class AkordyPdfV3Tests(TestCase):
+    def test_pdf_z_ukazky_se_vygeneruje_na_jedne_strance(self):
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        serializer = AkordovyZapisSerializer(data=_nacti_json(AKORDY_UKAZKA_V3))
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        pisen = Pisen(nazev="Ukázka v3", interpret="Test")
+        pdf = vygeneruj_pdf(pisen, serializer.validated_data)
+        self.assertEqual(pdf[:5], b"%PDF-")
+        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+
+    def test_sirka_bunky_pocita_zmenseny_bas_a_ignoruje_stopku(self):
+        from zpevnik.akordy_pdf import _sirka_bunky, _zaregistruj_fonty
+
+        _zaregistruj_fonty()
+        self.assertEqual(_sirka_bunky("", 17.5), 0)
+        self.assertAlmostEqual(_sirka_bunky("C!", 17.5), _sirka_bunky("C", 17.5))
+        self.assertGreater(_sirka_bunky("C/E", 17.5), _sirka_bunky("C", 17.5))
+        self.assertAlmostEqual(_sirka_bunky("C/E", 17.5), 10.5 + 2 * 10.5 * 0.6)
+
+    def test_ceska_diakritika_se_vykresli(self):
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        zapis = {
+            "schema": 3,
+            "takt": {"dob": 4, "hodnota": 4},
+            "sekce": [
+                {
+                    "nazev": "Předrefrén",
+                    "radky": [{"takty": [{"bunky": ["Am", "", "", ""]}]}],
+                    "repetice": [],
+                    "volty": [],
+                }
+            ],
+        }
+        pdf = vygeneruj_pdf(Pisen(nazev="Řež ůčko", interpret="Příšerně žluťoučký"), zapis)
+        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+
+
+class PregenerujAkordyPdfTests(TestCase):
+    def setUp(self):
+        self.media = tempfile.mkdtemp(prefix="zpevnik-test-")
+        prepinac = override_settings(MEDIA_ROOT=self.media)
+        prepinac.enable()
+        self.addCleanup(prepinac.disable)
+        self.addCleanup(shutil.rmtree, self.media, True)
+        self.pisen = Pisen.objects.create(nazev="Přegenerovaná", interpret="Kapela")
+        self.zapis = {
+            "schema": 2,
+            "takt": {"dob": 4, "hodnota": 4},
+            "sekce": [
+                {
+                    "nazev": "Sloka",
+                    "radky": [{"takty": [{"bunky": ["D", "A", "Bm", "G"]}]}],
+                    "repetice": [],
+                    "volty": [],
+                }
+            ],
+        }
+        self.verze = VerzePisne.objects.create(
+            pisen=self.pisen,
+            zdroj=VerzePisne.ZDROJ_AKORDY,
+            stav=VerzePisne.STAV_CONFIRMED,
+            akordy=self.zapis,
+        )
+        self.verze.soubor.save("akordy-stary.pdf", pdf_upload("a.pdf", b"%PDF-1.4 stary"), save=True)
+
+    def _obsah(self):
+        self.verze.refresh_from_db()
+        with self.verze.soubor.open("rb") as f:
+            return f.read()
+
+    def test_nasucho_nic_nezmeni(self):
+        pred = self._obsah()
+        nazev_pred = self.verze.soubor.name
+        out = StringIO()
+        call_command("pregeneruj_akordy_pdf", stdout=out)
+        self.assertEqual(self._obsah(), pred)
+        self.assertEqual(self.verze.soubor.name, nazev_pred)
+        self.assertIn("nasucho", out.getvalue())
+        self.assertIn("1 akordových verzí", out.getvalue())
+
+    def test_provest_prepise_soubor_a_nechava_json(self):
+        pred = self._obsah()
+        call_command("pregeneruj_akordy_pdf", "--provest", stdout=StringIO())
+        po = self._obsah()
+        self.assertNotEqual(po, pred)
+        self.assertEqual(po[:5], b"%PDF-")
+        self.assertEqual(self.verze.akordy, self.zapis)
+
+    def test_chyba_jedne_verze_nezastavi_ostatni_a_vrati_chybu(self):
+        from django.core.management.base import CommandError
+
+        spatna = VerzePisne.objects.create(
+            pisen=self.pisen,
+            zdroj=VerzePisne.ZDROJ_AKORDY,
+            stav=VerzePisne.STAV_CONFIRMED,
+            akordy=None,
+        )
+        pred = self._obsah()
+        err = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("pregeneruj_akordy_pdf", "--provest", stdout=StringIO(), stderr=err)
+        self.assertIn(f"id={spatna.pk}", err.getvalue())
+        self.assertNotEqual(self._obsah(), pred)
