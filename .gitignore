@@ -64,3 +64,6 @@ files/
 
 # Náhledy vygenerovaných akordových PDF (kontrola očima, necommitovat)
 nahledy/
+
+# lokální build frontendu
+static/frontend/
