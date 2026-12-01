@@ -17,11 +17,12 @@ describe('odvodTypSekce (sdílená sada případů)', () => {
 })
 
 describe('rozlozBunku (sdílená sada případů)', () => {
-  test.each(pripady.bunka)('%j', (text, druh, akord, bas, stopka, vykresli) => {
+  test.each(pripady.bunka)('%j', (text, druh, akord, bas, stopka, vykresli, akord2) => {
     const r = rozlozBunku(text)
     expect(r.druh).toBe(druh)
     expect(r.akord).toBe(akord)
     expect(r.bas).toBe(bas)
+    expect(r.akord2).toBe(akord2 ?? null)
     expect(r.stopka).toBe(stopka)
     if (druh === 'text') expect(r.text).toBe(vykresli)
   })

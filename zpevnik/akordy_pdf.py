@@ -180,11 +180,15 @@ def _sirka_bunky(text, velikost):
     sirka = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
     if r["bas"]:
         sirka += pdfmetrics.stringWidth("/" + r["bas"], FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
+    elif r["akord2"]:
+        # Dva akordy v jedné době (G#m7/D#m7): oba plnou velikostí.
+        sirka += pdfmetrics.stringWidth("/" + r["akord2"], FONT_AKORD, velikost)
     return sirka
 
 
 def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
-    """Akord barvou typu sekce (Bold), bas jako zmenšený index, stopka jako
+    """Akord barvou typu sekce (Bold), bas (čistý kořen za lomítkem) jako
+    zmenšený index, druhý akord za lomítkem plnou velikostí, stopka jako
     tečka pod akordem; neakordový text šedou kurzívou. Prázdná buňka se
     kreslí jinde (tečka)."""
     r = rozloz_bunku(text)
@@ -200,7 +204,10 @@ def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
     sirka_hlavni = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
     x_start = x_stred - _sirka_bunky(text, velikost) / 2
     c.drawString(x_start, y_baseline, r["akord"])
-    if r["bas"]:
+    if r["akord2"]:
+        # Druhý akord stejnou velikostí a barvou, mezi nimi "/".
+        c.drawString(x_start + sirka_hlavni, y_baseline, "/" + r["akord2"])
+    elif r["bas"]:
         c.setFont(FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
         c.drawString(
             x_start + sirka_hlavni,

@@ -70,33 +70,43 @@ def barva_typu(typ):
 
 # --- akord ---
 # Kořen: A-H + volitelně #/b/is/es. Kvalita: libovolná kombinace povolených
-# kousků. Bas: /kořen. Koncový ! = stopka. Stejný vzor je ve frontendu.
+# kousků. Za lomítkem může být:
+#  - čistý kořen (C/E, Am/G, Ab/C) → BAS (kreslí se zmenšený jako index),
+#  - celý akord s kvalitou (G#m7/D#m7, C/Am7) → DRUHÝ AKORD v téže době
+#    (oba plnou velikostí, mezi nimi "/").
+# Koncový ! = stopka (týká se celé buňky). Stejný vzor je ve frontendu.
 _KOREN = r"[A-H](?:#|b|is|es)?"
 _KVALITA = r"(?:maj|mi|m|-|dim|°|ø|\+|aug|sus2|sus4|sus|add|13|11|9|7|6|5|4|2|b5|#5|b9|#9|#11|b13)*"
-AKORD_RE = re.compile(rf"^({_KOREN}{_KVALITA})(?:/({_KOREN}))?(!)?$")
+_AKORD = rf"{_KOREN}{_KVALITA}"
+AKORD_RE = re.compile(rf"^({_AKORD})(?:/({_AKORD}))?(!)?$")
+KOREN_RE = re.compile(rf"^{_KOREN}$")
 
 
 def rozloz_bunku(text):
     """Rozbor obsahu buňky. Vrací slovník:
     - druh: "prazdne" | "akord" | "text"
-    - akord (str|None): kořen + kvalita bez basu a stopky
-    - bas (str|None)
+    - akord (str|None): (první) akord — kořen + kvalita bez basu a stopky
+    - bas (str|None): čistý kořen za lomítkem (C/E)
+    - akord2 (str|None): druhý akord za lomítkem, má-li kvalitu (C/Am7)
     - stopka (bool)
     - text (str): u druhu "text" text k vykreslení (bez uvozovek)
     """
     text = text or ""
+    ostatni = {"akord": None, "bas": None, "akord2": None, "stopka": False}
     if text == "":
-        return {"druh": "prazdne", "akord": None, "bas": None, "stopka": False, "text": ""}
+        return {"druh": "prazdne", **ostatni, "text": ""}
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
-        vnitrek = text[1:-1]
-        return {"druh": "text", "akord": None, "bas": None, "stopka": False, "text": vnitrek}
+        return {"druh": "text", **ostatni, "text": text[1:-1]}
     m = AKORD_RE.match(text)
     if not m:
-        return {"druh": "text", "akord": None, "bas": None, "stopka": False, "text": text}
+        return {"druh": "text", **ostatni, "text": text}
+    za_lomitkem = m.group(2)
+    je_bas = za_lomitkem is not None and KOREN_RE.match(za_lomitkem) is not None
     return {
         "druh": "akord",
         "akord": m.group(1),
-        "bas": m.group(2),
+        "bas": za_lomitkem if je_bas else None,
+        "akord2": za_lomitkem if za_lomitkem is not None and not je_bas else None,
         "stopka": m.group(3) is not None,
         "text": text,
     }

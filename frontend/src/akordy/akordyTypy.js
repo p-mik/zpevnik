@@ -84,22 +84,37 @@ export function barvaTypuVar(typ) {
 
 // --- akord ---
 // Kořen: A-H + volitelně #/b/is/es. Kvalita: libovolná kombinace povolených
-// kousků. Bas: /kořen. Koncový ! = stopka. Stejný vzor je v backendu.
+// kousků. Za lomítkem může být čistý kořen (C/E, Am/G → BAS, v PDF zmenšený
+// index) nebo celý akord s kvalitou (G#m7/D#m7, C/Am7 → DRUHÝ AKORD v téže
+// době, oba plnou velikostí). Koncový ! = stopka. Stejný vzor je v backendu.
 const KOREN = '[A-H](?:#|b|is|es)?'
 const KVALITA = '(?:maj|mi|m|-|dim|°|ø|\\+|aug|sus2|sus4|sus|add|13|11|9|7|6|5|4|2|b5|#5|b9|#9|#11|b13)*'
-export const AKORD_RE = new RegExp(`^(${KOREN}${KVALITA})(?:/(${KOREN}))?(!)?$`)
+const AKORD = `${KOREN}${KVALITA}`
+export const AKORD_RE = new RegExp(`^(${AKORD})(?:/(${AKORD}))?(!)?$`)
+const KOREN_RE = new RegExp(`^${KOREN}$`)
 
 // Rozbor obsahu buňky:
 //  druh: 'prazdne' | 'akord' | 'text'
-//  akord (kořen + kvalita bez basu a stopky), bas, stopka
+//  akord ((první) akord bez basu a stopky), bas (čistý kořen za lomítkem),
+//  akord2 (druhý akord za lomítkem, má-li kvalitu), stopka
 //  text: u druhu 'text' text k vykreslení (bez uvozovek)
 export function rozlozBunku(text) {
   const t = text || ''
-  if (t === '') return { druh: 'prazdne', akord: null, bas: null, stopka: false, text: '' }
+  const prazdne = { akord: null, bas: null, akord2: null, stopka: false }
+  if (t === '') return { druh: 'prazdne', ...prazdne, text: '' }
   if (t.length >= 2 && t[0] === '"' && t[t.length - 1] === '"') {
-    return { druh: 'text', akord: null, bas: null, stopka: false, text: t.slice(1, -1) }
+    return { druh: 'text', ...prazdne, text: t.slice(1, -1) }
   }
   const m = AKORD_RE.exec(t)
-  if (!m) return { druh: 'text', akord: null, bas: null, stopka: false, text: t }
-  return { druh: 'akord', akord: m[1], bas: m[2] ?? null, stopka: m[3] !== undefined, text: t }
+  if (!m) return { druh: 'text', ...prazdne, text: t }
+  const zaLomitkem = m[2] ?? null
+  const jeBas = zaLomitkem !== null && KOREN_RE.test(zaLomitkem)
+  return {
+    druh: 'akord',
+    akord: m[1],
+    bas: jeBas ? zaLomitkem : null,
+    akord2: zaLomitkem !== null && !jeBas ? zaLomitkem : null,
+    stopka: m[3] !== undefined,
+    text: t,
+  }
 }

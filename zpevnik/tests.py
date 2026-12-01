@@ -2874,12 +2874,13 @@ class AkordyRozborBunkyTests(TestCase):
     def test_rozbor_bunky(self):
         from zpevnik.akordy_typy import rozloz_bunku
 
-        for text, druh, akord, bas, stopka, vykresli in _nacti_json(AKORDY_TYPY_PRIPADY)["bunka"]:
+        for text, druh, akord, bas, stopka, vykresli, *zbytek in _nacti_json(AKORDY_TYPY_PRIPADY)["bunka"]:
             with self.subTest(text=text):
                 r = rozloz_bunku(text)
                 self.assertEqual(r["druh"], druh)
                 self.assertEqual(r["akord"], akord)
                 self.assertEqual(r["bas"], bas)
+                self.assertEqual(r["akord2"], zbytek[0] if zbytek else None)
                 self.assertEqual(r["stopka"], stopka)
                 if druh == "text":
                     self.assertEqual(r["text"], vykresli)
@@ -2935,6 +2936,9 @@ class AkordyPdfV3Tests(TestCase):
         self.assertAlmostEqual(_sirka_bunky("C!", 17.5), _sirka_bunky("C", 17.5))
         self.assertGreater(_sirka_bunky("C/E", 17.5), _sirka_bunky("C", 17.5))
         self.assertAlmostEqual(_sirka_bunky("C/E", 17.5), 10.5 + 2 * 10.5 * 0.6)
+        # C/Am7 = dva akordy plnou velikostí (bez zmenšení): 5 znaků * 10.5
+        self.assertAlmostEqual(_sirka_bunky("C/Am7", 17.5), 5 * 10.5)
+        self.assertAlmostEqual(_sirka_bunky("G#m7/D#m7", 17.5), 9 * 10.5)
 
     def test_ceska_diakritika_se_vykresli(self):
         from zpevnik.akordy_pdf import vygeneruj_pdf
