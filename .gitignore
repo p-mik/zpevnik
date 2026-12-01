@@ -61,3 +61,6 @@ docker-compose.override.yml
 
 # Lokální zadání a MusicXML (nemají jít do repa)
 files/
+
+# Náhledy vygenerovaných akordových PDF (kontrola očima, necommitovat)
+nahledy/

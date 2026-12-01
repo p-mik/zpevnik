@@ -1,10 +1,13 @@
-"""Generuje PDF akordového zápisu, schéma 2 (viz
-PC_zpevnik_akordovy_zapis_upravy.md a navazující opravy).
+"""Generuje PDF akordového zápisu, schéma 2 a 3 (viz
+PC_zpevnik_akordovy_zapis_upravy.md, PC_zpevnik_akordy_v3_f1.md a
+navazující opravy). Schéma 3 = schéma 2 + nepovinný `sekce[].typ`, podle
+kterého se akordy barví (viz akordy_typy.py).
 
 reportlab, NE weasyprint — ten by potřeboval systémové knihovny navíc v
 Docker image. Fonty jsou přibalené v repu (zpevnik/fonts/, viz LICENSE.md
 tam), žádné systémové — jinak by vzhled záležel na tom, co je zrovna
-nainstalované na serveru.
+nainstalované na serveru. Celý dokument je v JetBrains Mono (Bold = akordy a
+popisky, Regular = hlavička, Italic = neakordový text v buňce).
 
 Kreslí se přímo přes nízkoúrovňové Canvas API (ne platypus/flowables) —
 mřížka akordů s ručním umisťováním potřebuje přesnou kontrolu pozic.
@@ -51,16 +54,21 @@ mřížka.
 import io
 import os
 
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
+from .akordy_typy import BARVA_SEDA as HEX_SEDA
+from .akordy_typy import barva_typu, efektivni_typ, rozloz_bunku
+
 FONTS_DIR = os.path.join(os.path.dirname(__file__), "fonts")
 
-FONT_AKORD = "Carlito-Bold"
-FONT_POPISEK = "DejaVuSans"
-FONT_POPISEK_TUCNE = "DejaVuSans-Bold"
+FONT_AKORD = "JetBrainsMono-Bold"
+FONT_POPISEK = "JetBrainsMono-Regular"
+FONT_POPISEK_TUCNE = "JetBrainsMono-Bold"
+FONT_NEAKORD = "JetBrainsMono-Italic"
 
 _fonty_zaregistrovany = False
 
@@ -69,11 +77,8 @@ def _zaregistruj_fonty():
     global _fonty_zaregistrovany
     if _fonty_zaregistrovany:
         return
-    pdfmetrics.registerFont(TTFont(FONT_AKORD, os.path.join(FONTS_DIR, "Carlito-Bold.ttf")))
-    pdfmetrics.registerFont(TTFont(FONT_POPISEK, os.path.join(FONTS_DIR, "DejaVuSans.ttf")))
-    pdfmetrics.registerFont(
-        TTFont(FONT_POPISEK_TUCNE, os.path.join(FONTS_DIR, "DejaVuSans-Bold.ttf"))
-    )
+    for jmeno in (FONT_AKORD, FONT_POPISEK, FONT_NEAKORD):
+        pdfmetrics.registerFont(TTFont(jmeno, os.path.join(FONTS_DIR, f"{jmeno}.ttf")))
     _fonty_zaregistrovany = True
 
 
@@ -125,8 +130,17 @@ TLOUSTKA_CARY = 0.8
 TLOUSTKA_REPETICE = 2.2
 TLOUSTKA_PRAVITKA = 1.2
 
-BARVA_SEDA = (0.3, 0.3, 0.3)
-BARVA_CERNA = (0, 0, 0)
+BARVA_SEDA = (0.3, 0.3, 0.3)  # jen hlavička (interpret, takt/tempo)
+BARVA_CERNA = (0, 0, 0)  # jen hlavička (název, pravítko)
+# Tělo dokumentu: šedá = názvy sekcí, taktové čáry, repetice, volty, tečky
+# prázdných dob, neakordový text (musí sedět s --akordy-seda ve frontendu).
+BARVA_TELA_SEDA = HexColor(HEX_SEDA)
+
+# Bas v akordu `X/Y`: zmenšený a posunutý dolů jako index.
+BAS_POMER_VELIKOSTI = 0.6
+BAS_POSUN_DOLU = 0.2  # násobek velikosti akordu
+STOPKA_POLOMER = 1.5  # při VELIKOST_AKORDU, jinak úměrně
+STOPKA_POD_BASELINE = 0.3  # násobek velikosti akordu
 
 REZERVA_MEZI_AKORDY = 5  # mezera připočtená k šířce textu při rozšiřování doby
 
@@ -154,6 +168,55 @@ def _velikost_pro_text(text, font, dostupna_sirka, zakladni_velikost, min_veliko
     return max(velikost, min_velikost)
 
 
+def _sirka_bunky(text, velikost):
+    """Šířka obsahu buňky TAK, JAK SE SKUTEČNĚ KRESLÍ (bas zmenšený,
+    neakordový text kurzívou, stopka `!` se nekreslí) — mřížka z ní počítá
+    šířku doby, takže se nic nesmí měřit jinak, než se pak vykreslí."""
+    r = rozloz_bunku(text)
+    if r["druh"] == "prazdne":
+        return 0.0
+    if r["druh"] == "text":
+        return pdfmetrics.stringWidth(r["text"], FONT_NEAKORD, velikost)
+    sirka = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
+    if r["bas"]:
+        sirka += pdfmetrics.stringWidth("/" + r["bas"], FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
+    return sirka
+
+
+def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
+    """Akord barvou typu sekce (Bold), bas jako zmenšený index, stopka jako
+    tečka pod akordem; neakordový text šedou kurzívou. Prázdná buňka se
+    kreslí jinde (tečka)."""
+    r = rozloz_bunku(text)
+    if r["druh"] == "prazdne":
+        return
+    if r["druh"] == "text":
+        c.setFont(FONT_NEAKORD, velikost)
+        c.setFillColor(BARVA_TELA_SEDA)
+        c.drawCentredString(x_stred, y_baseline, r["text"])
+        return
+    c.setFillColor(barva_akordu)
+    c.setFont(FONT_AKORD, velikost)
+    sirka_hlavni = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
+    x_start = x_stred - _sirka_bunky(text, velikost) / 2
+    c.drawString(x_start, y_baseline, r["akord"])
+    if r["bas"]:
+        c.setFont(FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
+        c.drawString(
+            x_start + sirka_hlavni,
+            y_baseline - velikost * BAS_POSUN_DOLU,
+            "/" + r["bas"],
+        )
+    if r["stopka"]:
+        c.circle(
+            x_stred,
+            y_baseline - velikost * STOPKA_POD_BASELINE,
+            max(STOPKA_POLOMER * velikost / VELIKOST_AKORDU, 0.4),
+            stroke=0,
+            fill=1,
+        )
+
+
 def _sirka_doby(text, sirka_doby_zakladni, velikost_akordu):
     """Šířka JEDNÉ doby POTŘEBNÁ pro tenhle text — základní, pokud je
     prázdný nebo se do ní akord vejde, jinak přesně tak široká, aby akord
@@ -162,7 +225,7 @@ def _sirka_doby(text, sirka_doby_zakladni, velikost_akordu):
     výslednou šířku POZICE (v rámci stránky) počítá `_sirky_pozic`."""
     if not text:
         return sirka_doby_zakladni
-    potrebna = pdfmetrics.stringWidth(text, FONT_AKORD, velikost_akordu) + REZERVA_MEZI_AKORDY
+    potrebna = _sirka_bunky(text, velikost_akordu) + REZERVA_MEZI_AKORDY
     return max(sirka_doby_zakladni, potrebna)
 
 
@@ -384,7 +447,7 @@ def _vyska_obsahu(polozky, scale):
 
 def vygeneruj_pdf(pisen, akordy):
     """`pisen` — instance Pisen (název, interpret). `akordy` — JSON prošlý
-    přes AkordovyZapisSerializer (schéma 2). Vrací bytes hotového PDF."""
+    přes AkordovyZapisSerializer (schéma 2 nebo 3). Vrací bytes hotového PDF."""
     _zaregistruj_fonty()
 
     takt_vychozi = akordy["takt"]
@@ -436,7 +499,8 @@ def vygeneruj_pdf(pisen, akordy):
         c.setFillColorRGB(*BARVA_SEDA)
         text_taktu = f"{dob_vychozi}/{hodnota_vychozi}"
         if tempo:
-            text_taktu = f"♩ = {tempo}   ·   {text_taktu}"
+            # JetBrains Mono nemá ♩ (U+2669) — proto text místo značky.
+            text_taktu = f"{tempo} BPM   ·   {text_taktu}"
         c.drawRightString(SIRKA_STRANKY - OKRAJ, y_baseline, text_taktu)
 
         y_pravitko = y_baseline - 12
@@ -492,7 +556,7 @@ def vygeneruj_pdf(pisen, akordy):
                     TECHNICKY_MIN_VELIKOST,
                 )
                 c.setFont(FONT_POPISEK_TUCNE, velikost_nazvu)
-                c.setFillColorRGB(*BARVA_SEDA)
+                c.setFillColor(BARVA_TELA_SEDA)
                 c.drawString(OKRAJ, y_radku - sekce_offset, nazev_velky)
 
             y -= vyska_radku + (
@@ -518,11 +582,12 @@ def vygeneruj_pdf(pisen, akordy):
                 TECHNICKY_MIN_VELIKOST,
             )
             c.setFont(FONT_POPISEK_TUCNE, velikost_nazvu)
-            c.setFillColorRGB(*BARVA_SEDA)
+            c.setFillColor(BARVA_TELA_SEDA)
             c.drawString(OKRAJ, y_radku - sekce_offset, nazev_velky)
 
         # --- takty a buňky ---
-        c.setStrokeColorRGB(*BARVA_CERNA)
+        barva_akordu = HexColor(barva_typu(efektivni_typ(sekce)))
+        c.setStrokeColor(BARVA_TELA_SEDA)
         c.setLineWidth(TLOUSTKA_CARY)
         x = x0
         c.line(x, y_radku - vyska_radku, x, y_radku)
@@ -535,7 +600,7 @@ def vygeneruj_pdf(pisen, akordy):
 
             if takt_v_radku.get("takt"):
                 c.setFont(FONT_POPISEK, velikost_badge)
-                c.setFillColorRGB(*BARVA_SEDA)
+                c.setFillColor(BARVA_TELA_SEDA)
                 c.drawString(
                     x + 2,
                     y_radku + badge_nad_radkem,
@@ -556,14 +621,14 @@ def vygeneruj_pdf(pisen, akordy):
                 prirozena_sirka = sirka_teto_doby - posun_vlevo - posun_vpravo
                 x_stred = x_doba + posun_vlevo + prirozena_sirka / 2
                 if text:
-                    c.setFont(FONT_AKORD, velikost_akordu)
-                    c.setFillColorRGB(*BARVA_CERNA)
-                    c.drawCentredString(x_stred, y_radku - chord_offset, text)
+                    _kresli_bunku(
+                        c, text, x_stred, y_radku - chord_offset, velikost_akordu, barva_akordu
+                    )
                 else:
                     # Tečka VŽDY — žádné potlačování (viz zadání bod 4).
                     # Díky rozšiřování dob (bod 5) do ní teď nemá jak
                     # zasáhnout přetékající akord odjinud.
-                    c.setFillColorRGB(*BARVA_SEDA)
+                    c.setFillColor(BARVA_TELA_SEDA)
                     c.circle(
                         x_stred,
                         y_radku - chord_offset + velikost_akordu * 0.32,
@@ -717,9 +782,9 @@ def _kresli_repetici(
     y_tecka_horni = y_radku - vyska_radku * 0.35
     y_tecka_dolni = y_radku - vyska_radku * 0.65
 
-    c.setStrokeColorRGB(*BARVA_CERNA)
+    c.setStrokeColor(BARVA_TELA_SEDA)
     c.setLineWidth(TLOUSTKA_REPETICE)
-    c.setFillColorRGB(*BARVA_CERNA)
+    c.setFillColor(BARVA_TELA_SEDA)
 
     if kresli_zacatek:
         c.line(x_zacatek, y_radku - vyska_radku, x_zacatek, y_radku)
@@ -776,7 +841,7 @@ def _kresli_voltu(
     y_cara = y_radku + volta_cara_offset
     y_noha_dolu = y_cara - volta_noha
 
-    c.setStrokeColorRGB(*BARVA_CERNA)
+    c.setStrokeColor(BARVA_TELA_SEDA)
     c.setLineWidth(TLOUSTKA_VOLTY)
     if kresli_zacatek:
         c.line(x_zacatek, y_noha_dolu, x_zacatek, y_cara)
@@ -786,5 +851,5 @@ def _kresli_voltu(
 
     if kresli_zacatek:
         c.setFont(FONT_POPISEK_TUCNE, velikost_cisla)
-        c.setFillColorRGB(*BARVA_CERNA)
+        c.setFillColor(BARVA_TELA_SEDA)
         c.drawString(x_zacatek + 2, y_cara + 1, f"{cislo}.")
