@@ -68,6 +68,44 @@ export function nastavTypSekce(sekce, typ) {
   return { ...sekce, typ }
 }
 
+// --- odkazovaná sekce (jen bez řádků): počet a poznámka ---
+// Prázdná hodnota klíč SMAŽE. `krat` se ořízne na 1–16.
+export const MAX_KRAT = 16
+export const MAX_ZNAKU_POZNAMKA = 40
+export const MAX_ZNAKU_POD = 40
+
+export function nastavKrat(sekce, hodnota) {
+  const { krat: _stare, ...zbytek } = sekce
+  const cislo = Number.parseInt(hodnota, 10)
+  if (!Number.isFinite(cislo) || cislo < 1) return zbytek
+  return { ...zbytek, krat: Math.min(cislo, MAX_KRAT) }
+}
+
+export function nastavPoznamku(sekce, text) {
+  const { poznamka: _stara, ...zbytek } = sekce
+  return text ? { ...zbytek, poznamka: text } : zbytek
+}
+
+// --- tab pod řádkem (`radek.pod`, jeden string na takt) ---
+
+export function prepniPod(radek) {
+  if (radek.pod) {
+    const { pod: _zahozeno, ...zbytek } = radek
+    return zbytek
+  }
+  return { ...radek, pod: Array(radek.takty.length).fill('') }
+}
+
+export function upravPod(radek, taktIdx, text) {
+  if (!radek.pod) return radek
+  return { ...radek, pod: radek.pod.map((p, i) => (i === taktIdx ? text : p)) }
+}
+
+// Řádek z daných taktů; `pod` jen když ho řádek měl.
+function sestavRadek(takty, pod) {
+  return pod ? { takty, pod } : { takty }
+}
+
 // --- efektivní takt taktu v řádku (vlastní přepis, nebo výchozí) ---
 
 export function efektivniTakt(taktVRadku, taktVychozi) {
@@ -102,7 +140,8 @@ export function flatIndexZPozice(radek, taktIdx, dobaIdx) {
 // --- přidání/odebrání taktu (Tab na konci řádku / tlačítko smazat takt) ---
 
 export function pridejTaktDoRadku(radek, dobVychozi) {
-  return { ...radek, takty: [...radek.takty, novyTakt(dobVychozi)] }
+  const takty = [...radek.takty, novyTakt(dobVychozi)]
+  return sestavRadek(takty, radek.pod && [...radek.pod, ''])
 }
 
 // Sdílená logika pro repetice I volty: po smazání taktu na globálním
@@ -139,9 +178,8 @@ export function odeberTaktZeSekce(sekce, radekIdx, taktIdx) {
   } else {
     noveRadky = sekce.radky.map((r, ri) => {
       if (ri !== radekIdx) return r
-      const takty = [...r.takty]
-      takty.splice(taktIdx, 1)
-      return { ...r, takty }
+      const takty = r.takty.filter((_, ti) => ti !== taktIdx)
+      return sestavRadek(takty, r.pod && r.pod.filter((_, ti) => ti !== taktIdx))
     })
   }
 
@@ -500,6 +538,8 @@ export function spojSeSPredchozi(predchozi, aktualni) {
   return {
     nazev: predchozi.nazev,
     ...(predchozi.typ ? { typ: predchozi.typ } : {}),
+    ...(predchozi.krat ? { krat: predchozi.krat } : {}),
+    ...(predchozi.poznamka ? { poznamka: predchozi.poznamka } : {}),
     radky: [...predchozi.radky, ...aktualni.radky],
     repetice: [...predchozi.repetice, ...aktualni.repetice.map(posunUseku)],
     volty: [...(predchozi.volty || []), ...(aktualni.volty || []).map(posunUseku)],
@@ -538,8 +578,8 @@ export function rozdelRadekOdTaktu(sekce, radekIdx, taktIdx) {
   noveRadky.splice(
     radekIdx,
     1,
-    { ...radek, takty: radek.takty.slice(0, taktIdx) },
-    { takty: radek.takty.slice(taktIdx) },
+    sestavRadek(radek.takty.slice(0, taktIdx), radek.pod?.slice(0, taktIdx)),
+    sestavRadek(radek.takty.slice(taktIdx), radek.pod?.slice(taktIdx)),
   )
   return { ok: true, sekce: { ...sekce, radky: noveRadky } }
 }
@@ -562,7 +602,11 @@ export function spojRadekSPredchozim(sekce, radekIdx) {
   if (radekIdx <= 0 || radekIdx >= sekce.radky.length) return sekce
   const predchozi = sekce.radky[radekIdx - 1]
   const aktualni = sekce.radky[radekIdx]
-  const spojenyRadek = { takty: [...predchozi.takty, ...aktualni.takty] }
+  const podRadku = (r) => r.pod || Array(r.takty.length).fill('')
+  const spojenyRadek = sestavRadek(
+    [...predchozi.takty, ...aktualni.takty],
+    (predchozi.pod || aktualni.pod) && [...podRadku(predchozi), ...podRadku(aktualni)],
+  )
   const radky = [...sekce.radky]
   radky.splice(radekIdx - 1, 2, spojenyRadek)
   return { ...sekce, radky }

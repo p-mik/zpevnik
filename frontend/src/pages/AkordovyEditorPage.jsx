@@ -93,6 +93,10 @@ export default function AkordovyEditorPage() {
         onUpravBunku={editor.upravBunku}
         onNastavNazevSekce={editor.nastavNazevSekce}
         onNastavTypSekce={editor.nastavTypSekce}
+        onNastavKrat={editor.nastavKrat}
+        onNastavPoznamku={editor.nastavPoznamku}
+        onPrepniPod={editor.prepniPod}
+        onUpravPod={editor.upravPod}
         onPridejTakt={editor.pridejTakt}
         onSmazTakt={editor.smazTakt}
         onVlozRadekPo={editor.vlozRadekPo}

@@ -493,6 +493,62 @@
   font-weight: 400;
   color: var(--akordy-seda);
 }
+/* Riff (757, /\ /\, =AAGA) — hraná věc: tučně černě jako v PDF. */
+.akordy-bunka-riff {
+  color: var(--akordy-jine);
+}
+/* Tab pod řádkem — malé mono políčko pod taktem. `width: 0; min-width: 100%`,
+   ať políčko takt nikdy neroztáhne. */
+.akordy-pod-input {
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px dashed var(--hair-2);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--akordy-seda);
+}
+/* Zapnutý přepínač "tab" zůstává vidět i bez najetí na řádek. */
+.akordy-radek-pod {
+  font-family: var(--font-ar-display);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.akordy-radek-pod[aria-pressed='true'] {
+  opacity: 1;
+  border-color: var(--hair-2);
+  color: var(--ink);
+}
+.akordy-nadpis-krat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--akordy-barva-sekce, var(--ink));
+}
+.akordy-nadpis-krat input,
+.akordy-nadpis-poznamka {
+  border: 1px solid var(--hair-2);
+  border-radius: 0;
+  background: var(--paper);
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.akordy-nadpis-krat input {
+  width: 48px;
+}
+.akordy-nadpis-poznamka {
+  width: 160px;
+  min-width: 0;
+  font-style: italic;
+  color: var(--akordy-seda);
+}
 .akordy-bunka:not(:placeholder-shown) {
   background-image: none;
 }

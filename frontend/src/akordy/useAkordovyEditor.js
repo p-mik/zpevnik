@@ -12,6 +12,10 @@ import {
   novyRadek,
   novyTakt,
   nastavTypSekce as nastavTypSekceModel,
+  nastavKrat as nastavKratModel,
+  nastavPoznamku as nastavPoznamkuModel,
+  prepniPod as prepniPodModel,
+  upravPod as upravPodModel,
   odeberTaktZeSekce,
   posunSekciVPoli,
   pridejTaktDoRadku,
@@ -100,6 +104,42 @@ export function useAkordovyEditor(verzeId) {
       sekce: prev.sekce.map((s, i) => (i === sekceIdx ? nastavTypSekceModel(s, typ) : s)),
     }))
   }, [])
+
+  const nastavKrat = useCallback((sekceIdx, hodnota) => {
+    setZapis((prev) => ({
+      ...prev,
+      sekce: prev.sekce.map((s, i) => (i === sekceIdx ? nastavKratModel(s, hodnota) : s)),
+    }))
+  }, [])
+
+  const nastavPoznamku = useCallback((sekceIdx, text) => {
+    setZapis((prev) => ({
+      ...prev,
+      sekce: prev.sekce.map((s, i) => (i === sekceIdx ? nastavPoznamkuModel(s, text) : s)),
+    }))
+  }, [])
+
+  const upravRadek = useCallback((sekceIdx, radekIdx, uprava) => {
+    setZapis((prev) => ({
+      ...prev,
+      sekce: prev.sekce.map((s, i) =>
+        i === sekceIdx
+          ? { ...s, radky: s.radky.map((r, ri) => (ri === radekIdx ? uprava(r) : r)) }
+          : s,
+      ),
+    }))
+  }, [])
+
+  const prepniPod = useCallback(
+    (sekceIdx, radekIdx) => upravRadek(sekceIdx, radekIdx, prepniPodModel),
+    [upravRadek],
+  )
+
+  const upravPod = useCallback(
+    (sekceIdx, radekIdx, taktIdx, text) =>
+      upravRadek(sekceIdx, radekIdx, (r) => upravPodModel(r, taktIdx, text)),
+    [upravRadek],
+  )
 
   const nastavNazevSekce = useCallback((sekceIdx, text) => {
     setZapis((prev) => ({
@@ -312,6 +352,10 @@ export function useAkordovyEditor(verzeId) {
     smazSekci,
     nastavNazevSekce,
     nastavTypSekce,
+    nastavKrat,
+    nastavPoznamku,
+    prepniPod,
+    upravPod,
     rozdelSekci,
     spojSePredchozi,
     posunSekci,
