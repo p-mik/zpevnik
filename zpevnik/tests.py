@@ -3147,3 +3147,31 @@ class AkordyPdfF2Tests(TestCase):
         text, velikost = _text_pod("1" * 40, 5, 8)
         self.assertTrue(text.endswith("…"))
         self.assertLessEqual(pdfmetrics.stringWidth(text, FONT_POPISEK, velikost), 5)
+
+
+class TeckyKonceRepeticeTests(TestCase):
+    def sirka_posledni_doby(self, text, repetice=True):
+        from zpevnik.akordy_pdf import (
+            _radky_s_metadaty,
+            _rozsir_pro_tecky_konce,
+            _zaregistruj_fonty,
+        )
+
+        _zaregistruj_fonty()
+        sekce = {
+            "nazev": "a",
+            "radky": [{"takty": [{"bunky": ["", "", "", text]}]}],
+            "repetice": [{"od_taktu": 0, "do_taktu": 0, "krat": 2}] if repetice else [],
+        }
+        return _rozsir_pro_tecky_konce([44.0] * 4, _radky_s_metadaty([sekce]), 17.5)[3]
+
+    def test_dlouhy_text_na_konci_repetice_dostane_odstup(self):
+        from zpevnik.akordy_pdf import ODSTUP_TEXTU_OD_KONCE_REPETICE, _sirka_bunky
+
+        sirka = self.sirka_posledni_doby("=AAGA")
+        self.assertAlmostEqual((sirka - _sirka_bunky("=AAGA", 17.5)) / 2, ODSTUP_TEXTU_OD_KONCE_REPETICE)
+
+    def test_kratky_prazdny_a_bez_repetice_se_nemeni(self):
+        self.assertEqual(self.sirka_posledni_doby("G"), 44.0)
+        self.assertEqual(self.sirka_posledni_doby(""), 44.0)
+        self.assertEqual(self.sirka_posledni_doby("=AAGA", repetice=False), 44.0)

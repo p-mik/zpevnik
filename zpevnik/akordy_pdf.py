@@ -160,6 +160,9 @@ REZERVA_MEZI_AKORDY = 5  # mezera připočtená k šířce textu při rozšiřov
 # u řádků bez vlastní repetice na dané pozici ---
 SIRKA_ZNACKY_ZACATEK_REPETICE = 14  # čára + 2 tečky '|:' PŘED prvním taktem repetice
 ODSTUP_ZNACKY_KONCE_OD_CARY = 8  # mezera mezi čárou ':|' a textem '×N'
+# Tečky ':|' sahají 6,1 b DOVNITŘ poslední doby repetice (neškálují se) — tolik
+# místa musí zbýt mezi koncem textu v té době a čárou.
+ODSTUP_TEXTU_OD_KONCE_REPETICE = 7.5
 ODSTUP_ZA_ZNACKOU_KONCE = 6  # mezera ZA '×N', než začne obsah dalšího taktu
 
 def _efektivni_takt(takt_v_radku, takt_vychozi):
@@ -349,6 +352,26 @@ def _mezery_znacek_repetice(polozky_radek, velikost_repetice_n):
     return vlevo, vpravo
 
 
+def _rozsir_pro_tecky_konce(sirky_pozic, polozky_radek, velikost_akordu):
+    """Rozšíří poslední dobu repetice, jen když by její text zasahoval do
+    teček ':|'. Text je v době vycentrovaný, takže odstup musí být na obou
+    stranách. Prázdné a krátké buňky se nemění."""
+    vysledek = list(sirky_pozic)
+    for polozka in polozky_radek:
+        radek = polozka["radek"]
+        od_g, do_g = polozka["od_g"], polozka["do_g"]
+        bunky = _flat_bunky(radek)
+        for rep in polozka["sekce"].get("repetice", []):
+            if not od_g <= rep["do_taktu"] < do_g:
+                continue
+            takt_lok = rep["do_taktu"] - od_g
+            p = _pozice_zacatku_taktu(radek, takt_lok) + len(radek["takty"][takt_lok]["bunky"]) - 1
+            if bunky[p]:
+                potreba = _sirka_bunky(bunky[p], velikost_akordu) + 2 * ODSTUP_TEXTU_OD_KONCE_REPETICE
+                vysledek[p] = max(vysledek[p], potreba)
+    return vysledek
+
+
 def _rozsir_sirky_pro_znacky(sirky_pozic, mezery_vlevo, mezery_vpravo):
     """Nová kopie `sirky_pozic` s přičtenými rezervami z
     `_mezery_znacek_repetice` — `sirky_pozic` samotné (výstup
@@ -389,6 +412,7 @@ def _najdi_scale(polozky_radek, sirka_obsahu, dob_vychozi):
         velikost_akordu = max(VELIKOST_AKORDU * scale, TECHNICKY_MIN_VELIKOST)
         velikost_repetice_n = max(VELIKOST_REPETICE_N * scale, TECHNICKY_MIN_VELIKOST)
         sirky_pozic = _sirky_pozic(radky, sirka_doby_zakladni, velikost_akordu)
+        sirky_pozic = _rozsir_pro_tecky_konce(sirky_pozic, polozky_radek, velikost_akordu)
         mezery_vlevo, mezery_vpravo = _mezery_znacek_repetice(polozky_radek, velikost_repetice_n)
         sirky_pozic = _rozsir_sirky_pro_znacky(sirky_pozic, mezery_vlevo, mezery_vpravo)
         nejsirsi = sum(sirky_pozic)
@@ -579,6 +603,7 @@ def vygeneruj_pdf(pisen, akordy):
     volta_cara_offset = VOLTA_CARA_NAD_RADKEM_OFFSET * scale
     volta_noha = VYSKA_VOLTA_NOHY * scale
     sirky_pozic = _sirky_pozic(radky_dokumentu, sirka_doby_zakladni, velikost_akordu)
+    sirky_pozic = _rozsir_pro_tecky_konce(sirky_pozic, polozky_radek, velikost_akordu)
     mezery_vlevo, mezery_vpravo = _mezery_znacek_repetice(polozky_radek, velikost_repetice_n)
     sirky_pozic = _rozsir_sirky_pro_znacky(sirky_pozic, mezery_vlevo, mezery_vpravo)
 
