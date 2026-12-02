@@ -109,6 +109,12 @@ export const api = {
 // znovu zkusit.
 const blobCache = new Map()
 
+// Po uložení, které na serveru přegeneruje soubor pod stejnou URL, je potřeba
+// kopii v paměti zahodit — jinak čtečka až do obnovení stránky ukazuje staré PDF.
+export function zahodBlob(path) {
+  blobCache.delete(path)
+}
+
 export function fetchBlob(path) {
   const cached = blobCache.get(path)
   if (cached) return cached

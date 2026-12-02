@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api } from '../api/client'
+import { api, zahodBlob } from '../api/client'
 import { extractErrorMessage } from '../api/errors'
 import {
   PRAZDNY_ZAPIS,
@@ -283,6 +283,7 @@ export function useAkordovyEditor(verzeId) {
         ...zapis,
         schema: SCHEMA_ZAPISU,
       })
+      zahodBlob(`/api/verze-pisni/${verzeId}/soubor/`)
       const data = odpoved?.akordy ?? zapis
       setZapis(data)
       setUlozeno(JSON.stringify(data))
