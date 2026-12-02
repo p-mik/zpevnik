@@ -114,7 +114,10 @@ export function fetchBlob(path) {
   if (cached) return cached
 
   const promise = (async () => {
-    const res = await fetch(path, { method: 'GET', credentials: 'same-origin' })
+    // `no-cache`: URL se nemění, ale obsah PDF ano (přegenerování, uložení
+    // v editoru). Kopie uložené před zavedením `Cache-Control` na serveru by
+    // prohlížeč jinak dál používal bez dotazu (incident 1. 12. 2026).
+    const res = await fetch(path, { method: 'GET', credentials: 'same-origin', cache: 'no-cache' })
 
     if (res.status === 403 && forbiddenHandler) {
       await forbiddenHandler()
