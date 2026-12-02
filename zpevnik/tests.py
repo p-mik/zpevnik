@@ -483,6 +483,16 @@ class StahovaniSouboruTests(SouboroveTestyZaklad):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertTrue(response["Content-Disposition"].startswith("inline"))
 
+    def test_soubor_se_pred_pouzitim_revaliduje(self):
+        self.client.force_authenticate(self.bob)
+        for x_accel in (True, False):
+            with self.settings(X_ACCEL_REDIRECT=x_accel):
+                response = self.client.get(self.url(self.bezna))
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertIn("private", response["Cache-Control"])
+            self.assertIn("no-cache", response["Cache-Control"])
+            response.close()
+
     def test_clen_nedostane_cizi_personal_verzi(self):
         self.client.force_authenticate(self.bob)
         response = self.client.get(self.url(self.personal_alice))
@@ -576,6 +586,12 @@ class VerejnyPristupKSouboruTests(SouboroveTestyZaklad):
         self.assertEqual(
             response["X-Accel-Redirect"], "/protected/" + self.bezna.soubor.name
         )
+
+    def test_verejny_soubor_se_pred_pouzitim_revaliduje(self):
+        response = self.client.get(self.url(self.token, self.kod))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("private", response["Cache-Control"])
+        self.assertIn("no-cache", response["Cache-Control"])
 
     def test_verejny_token_nikdy_neda_personal_verzi(self):
         response = self.client.get(self.url(self.token, self.kod_jen_personal))

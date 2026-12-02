@@ -26,6 +26,9 @@ from django.http import FileResponse, Http404, HttpResponse
 from .models import VerzePisne
 
 
+CACHE_CONTROL_SOUBORU = "private, no-cache"
+
+
 def smi_cist_verzi(user, verze):
     """Personal verze je soukromá (vlastník + admin), ostatní vidí každý přihlášený."""
     if not (user and user.is_authenticated):
@@ -49,6 +52,14 @@ def odpoved_se_souborem(verze):
     (`verze.soubor.name`), nikdy z parametru requestu. Klient volí jen to,
     o kterou verzi si řekne — a jestli na ni má právo, se rozhoduje dřív,
     než se sem vůbec dostane.
+
+    Obě větve posílají `Cache-Control: private, no-cache`. URL souboru se
+    nemění, ale obsah ano (`pregeneruj_akordy_pdf`, uložení v editoru akordů).
+    Bez hlavičky si prohlížeč odvodil dobu platnosti sám a po přegenerování
+    1. 12. 2026 dál ukazoval staré PDF, aniž by se serveru zeptal.
+    `no-cache` = smí uložit, ale před použitím ověří (nginx pošle levné 304);
+    `no-store` ne, iPad by stahoval znovu při každém listování. `private` =
+    žádná sdílená cache, soubory jsou za přihlášením nebo tokenem.
     """
     if not verze.soubor:
         raise Http404("Verze nemá nahraný soubor.")
@@ -69,6 +80,7 @@ def odpoved_se_souborem(verze):
         odpoved = HttpResponse(content_type="application/pdf")
         odpoved["X-Accel-Redirect"] = settings.X_ACCEL_PREFIX + quote(nazev)
         odpoved["Content-Disposition"] = disposition
+        odpoved["Cache-Control"] = CACHE_CONTROL_SOUBORU
         return odpoved
 
     # Nouzový režim pro lokální vývoj, kde nginx neběží. V produkci musí být
@@ -77,6 +89,7 @@ def odpoved_se_souborem(verze):
         raise Http404("Soubor na disku neexistuje.")
     odpoved = FileResponse(verze.soubor.open("rb"), content_type="application/pdf")
     odpoved["Content-Disposition"] = disposition
+    odpoved["Cache-Control"] = CACHE_CONTROL_SOUBORU
     return odpoved
 
 
