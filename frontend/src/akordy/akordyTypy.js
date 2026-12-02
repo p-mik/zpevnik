@@ -93,11 +93,16 @@ const AKORD = `${KOREN}${KVALITA}`
 export const AKORD_RE = new RegExp(`^(${AKORD})(?:/(${AKORD}))?(!)?$`)
 const KOREN_RE = new RegExp(`^${KOREN}$`)
 
-// Rozbor obsahu buňky:
-//  druh: 'prazdne' | 'akord' | 'text'
+// Riff (F2): hraná věc, která není akord — jen číslice a hrací značky a aspoň
+// jedna číslice nebo / \ ~. Prefix `=` riff vynutí. Stejné jako v backendu.
+const RIFF_ZNAKY_RE = /^[0-9/\\~\-_.() ]+$/
+const RIFF_JADRO_RE = /[0-9/\\~]/
+
+// Rozbor obsahu buňky (pořadí: uvozovky → `=` → akord → riff → text):
+//  druh: 'prazdne' | 'akord' | 'riff' | 'text'
 //  akord ((první) akord bez basu a stopky), bas (čistý kořen za lomítkem),
 //  akord2 (druhý akord za lomítkem, má-li kvalitu), stopka
-//  text: u druhu 'text' text k vykreslení (bez uvozovek)
+//  stopka, text: u druhu 'text'/'riff' text k vykreslení (bez uvozovek / `=`)
 export function rozlozBunku(text) {
   const t = text || ''
   const prazdne = { akord: null, bas: null, akord2: null, stopka: false }
@@ -105,8 +110,12 @@ export function rozlozBunku(text) {
   if (t.length >= 2 && t[0] === '"' && t[t.length - 1] === '"') {
     return { druh: 'text', ...prazdne, text: t.slice(1, -1) }
   }
+  if (t.length > 1 && t[0] === '=') return { druh: 'riff', ...prazdne, text: t.slice(1) }
   const m = AKORD_RE.exec(t)
-  if (!m) return { druh: 'text', ...prazdne, text: t }
+  if (!m) {
+    const druh = RIFF_ZNAKY_RE.test(t) && RIFF_JADRO_RE.test(t) ? 'riff' : 'text'
+    return { druh, ...prazdne, text: t }
+  }
   const zaLomitkem = m[2] ?? null
   const jeBas = zaLomitkem !== null && KOREN_RE.test(zaLomitkem)
   return {

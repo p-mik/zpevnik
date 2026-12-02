@@ -48,7 +48,11 @@ kam by se dalo zalomit.
 SEKCE BEZ ŘÁDKŮ (`radky: []`, jen nadpis — typicky rozdělením editoru,
 kdy se smaže úplně poslední takt) se v `_radky_s_metadaty` zploští na
 položku typu "nadpis" místo "radek": kreslí se jen jméno sekce, žádná
-mřížka.
+mřížka. S `krat`/`poznamka` je to odkazovaná sekce (`2x` barvou typu a
+šedá poznámka); po sobě jdoucí sekce bez řádků se sází hustě.
+
+TAB POD ŘÁDKEM (`radky[].pod`): drobný šedý text pod každým taktem. Šířky
+taktů neovlivňuje — když se nevejde, zmenší se, případně ořízne.
 """
 
 import io
@@ -101,6 +105,11 @@ MEZERA_MEZI_SEKCEMI = 18  # mezi poslední řádkou jedné sekce a první dalš�
 # řádků, viz "nadpis" v _radky_s_metadaty — tam kromě samotného nadpisu nic jiného
 # hranici sekce nenaznačuje, žádná mřížka)
 MEZERA_PRO_BADGE = 11  # NAVÍC před řádkem, který má aspoň jeden takt s vlastním taktem
+MEZERA_PRO_POD = 11  # NAVÍC pod řádkem s neprázdným `pod`
+POD_POMER_VELIKOSTI = 0.45  # násobek velikosti akordu
+POD_BASELINE_OFFSET = 8.5  # pod spodní hranou řádku
+POD_ODSAZENI = 3  # od taktové čáry
+KRAT_ODSAZENI = 8  # `2x` odkazované sekce od místa první taktové čáry
 CHORD_BASELINE_OFFSET = 19  # od horního okraje řádkového pásu
 SEKCE_BASELINE_OFFSET = 18
 BADGE_NAD_RADKEM_OFFSET = 3  # badge sedí NAD y_radku (v mezeře navíc), ne v pásu samotném
@@ -177,6 +186,8 @@ def _sirka_bunky(text, velikost):
         return 0.0
     if r["druh"] == "text":
         return pdfmetrics.stringWidth(r["text"], FONT_NEAKORD, velikost)
+    if r["druh"] == "riff":
+        return pdfmetrics.stringWidth(r["text"], FONT_AKORD, velikost)
     sirka = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
     if r["bas"]:
         sirka += pdfmetrics.stringWidth("/" + r["bas"], FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
@@ -197,6 +208,11 @@ def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
     if r["druh"] == "text":
         c.setFont(FONT_NEAKORD, velikost)
         c.setFillColor(BARVA_TELA_SEDA)
+        c.drawCentredString(x_stred, y_baseline, r["text"])
+        return
+    if r["druh"] == "riff":
+        c.setFont(FONT_AKORD, velikost)
+        c.setFillColor(HexColor(barva_typu("jine")))
         c.drawCentredString(x_stred, y_baseline, r["text"])
         return
     c.setFillColor(barva_akordu)
@@ -234,6 +250,34 @@ def _sirka_doby(text, sirka_doby_zakladni, velikost_akordu):
         return sirka_doby_zakladni
     potrebna = _sirka_bunky(text, velikost_akordu) + REZERVA_MEZI_AKORDY
     return max(sirka_doby_zakladni, potrebna)
+
+
+def _text_pod(text, dostupna_sirka, zakladni_velikost):
+    """(text, velikost) pro tab pod taktem: zmenší písmo, a když nestačí ani
+    nejmenší, ořízne s `…`. Šířku taktu NIKDY neovlivňuje."""
+    velikost = _velikost_pro_text(
+        text, FONT_POPISEK, dostupna_sirka, zakladni_velikost, TECHNICKY_MIN_VELIKOST
+    )
+    if pdfmetrics.stringWidth(text, FONT_POPISEK, velikost) <= dostupna_sirka:
+        return text, velikost
+    while text and pdfmetrics.stringWidth(text + "…", FONT_POPISEK, velikost) > dostupna_sirka:
+        text = text[:-1]
+    return text + "…", velikost
+
+
+def _ma_pod(polozka):
+    return polozka["typ"] == "radek" and any(polozka["radek"].get("pod") or [])
+
+
+def _mezera_za(polozky, i):
+    """Mezera (při scale=1) za položkou `i`. Dvě po sobě jdoucí sekce bez
+    řádků se sází hustě."""
+    polozka = polozky[i]
+    dalsi = polozky[i + 1] if i + 1 < len(polozky) else None
+    husta = polozka["typ"] == "nadpis" and dalsi is not None and dalsi["typ"] == "nadpis"
+    if husta or not polozka["je_posledni_v_sekci"]:
+        return MEZERA_RADKU_STEJNA_SEKCE
+    return MEZERA_MEZI_SEKCEMI
 
 
 def _flat_bunky(radek):
@@ -436,8 +480,6 @@ def _vyska_obsahu(polozky, scale):
     bere stejnou výšku jako běžný řádek — jen se do ní nekreslí mřížka,
     viz vygeneruj_pdf."""
     vyska_radku = VYSKA_RADKU * scale
-    mezera_stejna_sekce = MEZERA_RADKU_STEJNA_SEKCE * scale
-    mezera_mezi_sekcemi = MEZERA_MEZI_SEKCEMI * scale
     mezera_pro_badge = MEZERA_PRO_BADGE * scale
     celkem = 0.0
     posledni_index = len(polozky) - 1
@@ -445,10 +487,10 @@ def _vyska_obsahu(polozky, scale):
         if _ma_navic_nad_radkem(polozka):
             celkem += mezera_pro_badge
         celkem += vyska_radku
+        if _ma_pod(polozka):
+            celkem += MEZERA_PRO_POD * scale
         if i < posledni_index:
-            celkem += (
-                mezera_stejna_sekce if not polozka["je_posledni_v_sekci"] else mezera_mezi_sekcemi
-            )
+            celkem += _mezera_za(polozky, i) * scale
     return celkem
 
 
@@ -530,8 +572,6 @@ def vygeneruj_pdf(pisen, akordy):
     velikost_badge = max(VELIKOST_BADGE_TAKTU * scale, TECHNICKY_MIN_VELIKOST)
     velikost_volta_cislo = max(VELIKOST_VOLTA_CISLO * scale, TECHNICKY_MIN_VELIKOST)
     vyska_radku = VYSKA_RADKU * scale
-    mezera_stejna_sekce = MEZERA_RADKU_STEJNA_SEKCE * scale
-    mezera_mezi_sekcemi = MEZERA_MEZI_SEKCEMI * scale
     mezera_pro_badge = MEZERA_PRO_BADGE * scale
     chord_offset = CHORD_BASELINE_OFFSET * scale
     sekce_offset = SEKCE_BASELINE_OFFSET * scale
@@ -544,7 +584,7 @@ def vygeneruj_pdf(pisen, akordy):
 
     y = kresli_hlavicku()
 
-    for polozka in polozky:
+    for i_polozka, polozka in enumerate(polozky):
         sekce = polozka["sekce"]
 
         if polozka["typ"] == "nadpis":
@@ -566,9 +606,20 @@ def vygeneruj_pdf(pisen, akordy):
                 c.setFillColor(BARVA_TELA_SEDA)
                 c.drawString(OKRAJ, y_radku - sekce_offset, nazev_velky)
 
-            y -= vyska_radku + (
-                mezera_stejna_sekce if not polozka["je_posledni_v_sekci"] else mezera_mezi_sekcemi
-            )
+            x_odkaz = x0 + KRAT_ODSAZENI * scale
+            y_baseline = y_radku - chord_offset
+            if sekce.get("krat"):
+                text_krat = f"{sekce['krat']}x"
+                c.setFont(FONT_AKORD, velikost_akordu)
+                c.setFillColor(HexColor(barva_typu(efektivni_typ(sekce))))
+                c.drawString(x_odkaz, y_baseline, text_krat)
+                x_odkaz += pdfmetrics.stringWidth(text_krat + " ", FONT_AKORD, velikost_akordu)
+            if sekce.get("poznamka"):
+                c.setFont(FONT_NEAKORD, velikost_akordu)
+                c.setFillColor(BARVA_TELA_SEDA)
+                c.drawString(x_odkaz, y_baseline, sekce["poznamka"])
+
+            y -= vyska_radku + _mezera_za(polozky, i_polozka) * scale
             continue
 
         radek = polozka["radek"]
@@ -735,9 +786,31 @@ def vygeneruj_pdf(pisen, akordy):
                 volta_noha=volta_noha,
             )
 
-        y -= vyska_radku + (
-            mezera_stejna_sekce if not polozka["je_posledni_v_sekci"] else mezera_mezi_sekcemi
-        )
+        # --- tab pod řádkem ---
+        if _ma_pod(polozka):
+            x_takt = x0
+            pozice_pod = 0
+            for takt_v_radku, text in zip(radek["takty"], radek["pod"]):
+                pocet = len(takt_v_radku["bunky"])
+                sirka_taktu = sum(sirky_pozic[pozice_pod : pozice_pod + pocet])
+                if text:
+                    text, velikost_pod = _text_pod(
+                        text,
+                        sirka_taktu - 2 * POD_ODSAZENI * scale,
+                        max(velikost_akordu * POD_POMER_VELIKOSTI, TECHNICKY_MIN_VELIKOST),
+                    )
+                    c.setFont(FONT_POPISEK, velikost_pod)
+                    c.setFillColor(BARVA_TELA_SEDA)
+                    c.drawString(
+                        x_takt + POD_ODSAZENI * scale,
+                        y_radku - vyska_radku - POD_BASELINE_OFFSET * scale,
+                        text,
+                    )
+                x_takt += sirka_taktu
+                pozice_pod += pocet
+            y -= MEZERA_PRO_POD * scale
+
+        y -= vyska_radku + _mezera_za(polozky, i_polozka) * scale
 
     c.showPage()
     c.save()

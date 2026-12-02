@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 from io import StringIO
@@ -2898,7 +2899,7 @@ class AkordyRozborBunkyTests(TestCase):
                 self.assertEqual(r["bas"], bas)
                 self.assertEqual(r["akord2"], zbytek[0] if zbytek else None)
                 self.assertEqual(r["stopka"], stopka)
-                if druh == "text":
+                if druh in ("text", "riff"):
                     self.assertEqual(r["text"], vykresli)
 
 
@@ -3041,3 +3042,108 @@ class PregenerujAkordyPdfTests(TestCase):
             call_command("pregeneruj_akordy_pdf", "--provest", stdout=StringIO(), stderr=err)
         self.assertIn(f"id={spatna.pk}", err.getvalue())
         self.assertNotEqual(self._obsah(), pred)
+
+
+AKORDY_UKAZKA_F2 = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "akordy_ukazka_f2.json"
+)
+
+
+def _vyska_stranky_pdf(pdf):
+    return float(re.search(rb"/MediaBox \[ 0 0 [\d.]+ ([\d.]+) \]", pdf).group(1))
+
+
+class AkordovyZapisF2Tests(TestCase):
+    def zapis(self, radek_extra=None, **sekce_extra):
+        radek = {"takty": [{"bunky": ["A", "", "", ""]}, {"bunky": ["E", "", "", ""]}]}
+        radek.update(radek_extra or {})
+        sekce = {"nazev": "Sloka", "radky": [radek], **sekce_extra}
+        return {"schema": 3, "takt": {"dob": 4, "hodnota": 4}, "sekce": [sekce]}
+
+    def serializer(self, data):
+        s = AkordovyZapisSerializer(data=data)
+        s.is_valid()
+        return s
+
+    def test_platna_nova_pole_projdou_a_ulozi_se(self):
+        data = self.zapis({"pod": ["A: 5 7", ""]}, krat=16, poznamka="x" * 40)
+        s = self.serializer(data)
+        self.assertEqual(s.errors, {})
+        sekce = s.validated_data["sekce"][0]
+        self.assertEqual((sekce["krat"], sekce["poznamka"]), (16, "x" * 40))
+        self.assertEqual(sekce["radky"][0]["pod"], ["A: 5 7", ""])
+
+    def test_neplatne_hodnoty_neprojdou(self):
+        pripady = {
+            "krat 0": self.zapis(krat=0),
+            "krat 17": self.zapis(krat=17),
+            "poznamka 41": self.zapis(poznamka="x" * 41),
+            "pod kratsi": self.zapis({"pod": ["1"]}),
+            "pod delsi": self.zapis({"pod": ["1", "2", "3"]}),
+            "pod 41 znaku": self.zapis({"pod": ["x" * 41, ""]}),
+        }
+        for popis, data in pripady.items():
+            with self.subTest(popis):
+                self.assertFalse(self.serializer(data).is_valid())
+
+    def test_dokument_bez_novych_poli_se_nedoplnuje(self):
+        sekce = self.serializer(self.zapis()).validated_data["sekce"][0]
+        self.assertNotIn("krat", sekce)
+        self.assertNotIn("poznamka", sekce)
+        self.assertNotIn("pod", sekce["radky"][0])
+
+
+class AkordyPdfF2Tests(TestCase):
+    def pdf(self, data):
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        s = AkordovyZapisSerializer(data=data)
+        self.assertTrue(s.is_valid(), s.errors)
+        return vygeneruj_pdf(Pisen(nazev="Ukázka", interpret="Zpěvník"), s.validated_data)
+
+    def test_obe_ukazky_maji_jednu_stranku(self):
+        for cesta in (AKORDY_UKAZKA_V3, AKORDY_UKAZKA_F2):
+            with self.subTest(cesta=os.path.basename(cesta)):
+                pdf = self.pdf(_nacti_json(cesta))
+                self.assertEqual(len(re.findall(rb"/Type /Page\b", pdf)), 1)
+
+    def test_pod_zvysi_stranku_prazdne_pod_ne(self):
+        data = _nacti_json(AKORDY_UKAZKA_F2)
+        radek = data["sekce"][8]["radky"][2]
+        s_pod = _vyska_stranky_pdf(self.pdf(data))
+        radek["pod"] = ["", "", "", ""]
+        s_prazdnym = _vyska_stranky_pdf(self.pdf(data))
+        del radek["pod"]
+        bez = _vyska_stranky_pdf(self.pdf(data))
+        self.assertGreater(s_pod, bez)
+        self.assertEqual(s_prazdnym, bez)
+
+    def test_husta_mezera_jen_mezi_sekcemi_bez_radku(self):
+        from zpevnik.akordy_pdf import (
+            MEZERA_MEZI_SEKCEMI,
+            MEZERA_RADKU_STEJNA_SEKCE,
+            _mezera_za,
+            _radky_s_metadaty,
+        )
+
+        plna = {"nazev": "a", "radky": [{"takty": [{"bunky": ["A"]}]}]}
+        prazdna = {"nazev": "b", "radky": []}
+        polozky = _radky_s_metadaty([plna, prazdna, prazdna, plna])
+        self.assertEqual(
+            [_mezera_za(polozky, i) for i in range(3)],
+            [MEZERA_MEZI_SEKCEMI, MEZERA_RADKU_STEJNA_SEKCE, MEZERA_MEZI_SEKCEMI],
+        )
+
+    def test_tab_se_zmensi_nebo_orizne_do_sirky_taktu(self):
+        from reportlab.pdfbase import pdfmetrics
+
+        from zpevnik.akordy_pdf import FONT_POPISEK, _text_pod, _zaregistruj_fonty
+
+        _zaregistruj_fonty()
+        self.assertEqual(_text_pod("757", 100, 8), ("757", 8))
+        text, velikost = _text_pod("14 15 12 14 10 12", 40, 8)
+        self.assertEqual(text, "14 15 12 14 10 12")
+        self.assertLess(velikost, 8)
+        text, velikost = _text_pod("1" * 40, 5, 8)
+        self.assertTrue(text.endswith("…"))
+        self.assertLessEqual(pdfmetrics.stringWidth(text, FONT_POPISEK, velikost), 5)

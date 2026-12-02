@@ -82,14 +82,23 @@ AKORD_RE = re.compile(rf"^({_AKORD})(?:/({_AKORD}))?(!)?$")
 KOREN_RE = re.compile(rf"^{_KOREN}$")
 
 
+# --- riff (F2) ---
+# Hraná věc, která není akord: jen číslice a hrací značky a aspoň jedna
+# číslice nebo / \ ~. Prefix `=` riff vynutí (a nekreslí se).
+_RIFF_ZNAKY_RE = re.compile(r"^[0-9/\\~\-_.() ]+$")
+_RIFF_JADRO_RE = re.compile(r"[0-9/\\~]")
+
+
 def rozloz_bunku(text):
     """Rozbor obsahu buňky. Vrací slovník:
-    - druh: "prazdne" | "akord" | "text"
+    - druh: "prazdne" | "akord" | "riff" | "text"
     - akord (str|None): (první) akord — kořen + kvalita bez basu a stopky
     - bas (str|None): čistý kořen za lomítkem (C/E)
     - akord2 (str|None): druhý akord za lomítkem, má-li kvalitu (C/Am7)
     - stopka (bool)
-    - text (str): u druhu "text" text k vykreslení (bez uvozovek)
+    - text (str): u druhu "text" a "riff" text k vykreslení (bez uvozovek / `=`)
+
+    Pořadí rozhodování: uvozovky → `=` → akord → riff podle znaků → text.
     """
     text = text or ""
     ostatni = {"akord": None, "bas": None, "akord2": None, "stopka": False}
@@ -97,8 +106,12 @@ def rozloz_bunku(text):
         return {"druh": "prazdne", **ostatni, "text": ""}
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
         return {"druh": "text", **ostatni, "text": text[1:-1]}
+    if len(text) > 1 and text[0] == "=":
+        return {"druh": "riff", **ostatni, "text": text[1:]}
     m = AKORD_RE.match(text)
     if not m:
+        if _RIFF_ZNAKY_RE.match(text) and _RIFF_JADRO_RE.search(text):
+            return {"druh": "riff", **ostatni, "text": text}
         return {"druh": "text", **ostatni, "text": text}
     za_lomitkem = m.group(2)
     je_bas = za_lomitkem is not None and KOREN_RE.match(za_lomitkem) is not None

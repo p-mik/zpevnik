@@ -24,7 +24,7 @@ describe('rozlozBunku (sdílená sada případů)', () => {
     expect(r.bas).toBe(bas)
     expect(r.akord2).toBe(akord2 ?? null)
     expect(r.stopka).toBe(stopka)
-    if (druh === 'text') expect(r.text).toBe(vykresli)
+    if (druh === 'text' || druh === 'riff') expect(r.text).toBe(vykresli)
   })
 })
 

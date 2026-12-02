@@ -64,6 +64,18 @@
     ["Am/G", "akord", "Am", "G", false, "Am/G", null],
     ["Dm7/G7!", "akord", "Dm7", null, true, "Dm7/G7!", "G7"],
     ["C/E/G", "text", null, null, false, "C/E/G", null],
-    ["C/", "text", null, null, false, "C/", null]
+    ["C/", "text", null, null, false, "C/", null],
+    ["757", "riff", null, null, false, "757", null],
+    ["/\\ /\\", "riff", null, null, false, "/\\ /\\", null],
+    ["10~13", "riff", null, null, false, "10~13", null],
+    [".757_", "riff", null, null, false, ".757_", null],
+    ["9 10 7 9", "riff", null, null, false, "9 10 7 9", null],
+    ["=AAGA", "riff", null, null, false, "AAGA", null],
+    ["=Am", "riff", null, null, false, "Am", null],
+    ["=E . .", "riff", null, null, false, "E . .", null],
+    ["\"757\"", "text", null, null, false, "757", null],
+    ["____", "text", null, null, false, "____", null],
+    ["=", "text", null, null, false, "=", null],
+    ["Am", "akord", "Am", null, false, "Am", null]
   ]
 }

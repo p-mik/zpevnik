@@ -168,6 +168,8 @@ MAX_ZNAKU_BUNKA = 16
 MAX_TAKTU_NA_RADEK = 64
 MAX_DELKA_SEKCE = 30
 MAX_SEKCI = 50
+MAX_ZNAKU_POD = 40
+MAX_ZNAKU_POZNAMKA = 40
 
 
 class TaktSerializer(serializers.Serializer):
@@ -224,6 +226,16 @@ class TaktVRadkuSerializer(serializers.Serializer):
 
 class RadekZapisuSerializer(serializers.Serializer):
     takty = TaktVRadkuSerializer(many=True, allow_empty=False)
+    # Tab pod řádkem (F2): jeden string na každý takt, nepovinné.
+    pod = serializers.ListField(
+        child=serializers.CharField(max_length=MAX_ZNAKU_POD, allow_blank=True),
+        required=False,
+    )
+
+    def validate(self, attrs):
+        if "pod" in attrs and len(attrs["pod"]) != len(attrs["takty"]):
+            raise serializers.ValidationError("`pod` musí mít stejně položek jako `takty`.")
+        return attrs
 
     def validate_takty(self, value):
         if len(value) > MAX_TAKTU_NA_RADEK:
@@ -244,6 +256,12 @@ class SekceSerializer(serializers.Serializer):
     # Nepovinný — chybí-li, typ se odvozuje z názvu až při renderu (viz
     # komentář nad MAX_RADKU_AKORDY), nikdy se nedoplňuje do uložených dat.
     typ = serializers.ChoiceField(choices=TYPY_SEKCE, required=False)
+    # Odkazovaná sekce (F2): počet a poznámka. Vykreslují se jen u sekce bez
+    # řádků; u sekce s řádky se přijmou, ale PDF i editor je ignorují.
+    krat = serializers.IntegerField(min_value=1, max_value=16, required=False)
+    poznamka = serializers.CharField(
+        max_length=MAX_ZNAKU_POZNAMKA, required=False, allow_blank=True
+    )
 
 
 class AkordovyZapisSerializer(serializers.Serializer):
