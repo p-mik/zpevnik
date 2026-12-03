@@ -105,9 +105,9 @@ MEZERA_MEZI_SEKCEMI = 18  # mezi poslední řádkou jedné sekce a první dalš�
 # řádků, viz "nadpis" v _radky_s_metadaty — tam kromě samotného nadpisu nic jiného
 # hranici sekce nenaznačuje, žádná mřížka)
 MEZERA_PRO_BADGE = 11  # NAVÍC před řádkem, který má aspoň jeden takt s vlastním taktem
-MEZERA_PRO_POD = 11  # NAVÍC pod řádkem s neprázdným `pod`
-POD_POMER_VELIKOSTI = 0.45  # násobek velikosti akordu
-POD_BASELINE_OFFSET = 8.5  # pod spodní hranou řádku
+MEZERA_PRO_POD = 14  # NAVÍC pod řádkem s neprázdným `pod`
+POD_POMER_VELIKOSTI = 0.65  # násobek velikosti akordu
+POD_BASELINE_OFFSET = 10.5  # pod spodní hranou řádku
 POD_ODSAZENI = 3  # od taktové čáry
 KRAT_ODSAZENI = 8  # `2x` odkazované sekce od místa první taktové čáry
 CHORD_BASELINE_OFFSET = 19  # od horního okraje řádkového pásu
