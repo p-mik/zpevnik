@@ -3352,3 +3352,22 @@ class TextPresCelyTaktTests(TestCase):
         self.assertEqual(self.tecky(["", "", "757", ""]), 2)
         self.assertEqual(self.tecky(["G", "", "", ""]), 3)
         self.assertEqual(self.tecky(["757", "G", "", ""]), 2)
+
+
+class HlavickaNaVyskuTests(TestCase):
+    def test_kratka_hlavicka_beze_zmeny_dlouha_se_vejde(self):
+        from reportlab.pdfbase import pdfmetrics
+
+        from zpevnik import akordy_pdf as a
+
+        a._zaregistruj_fonty()
+        plne = (a.VELIKOST_TITULKU, a.VELIKOST_INTERPRETA)
+        self.assertEqual(a._velikosti_hlavicky("AFRICA", "Toto", 380), plne)
+        for nazev, interpret in (("I JUST DIED IN YOUR ARMS", "Cutting Crew"), ("X" * 60, "")):
+            vn, vi = a._velikosti_hlavicky(nazev, interpret, 380)
+            sirka = pdfmetrics.stringWidth(nazev, a.FONT_POPISEK_TUCNE, vn)
+            if interpret:
+                sirka += a.MEZERA_NAZEV_INTERPRET
+                sirka += pdfmetrics.stringWidth(interpret, a.FONT_POPISEK, vi)
+            self.assertLess(vn, a.VELIKOST_TITULKU)
+            self.assertAlmostEqual(sirka, 380, places=3)

@@ -122,8 +122,10 @@ CHORD_BASELINE_OFFSET = 19  # od horního okraje řádkového pásu
 SEKCE_BASELINE_OFFSET = 18
 BADGE_NAD_RADKEM_OFFSET = 3  # badge sedí NAD y_radku (v mezeře navíc), ne v pásu samotném
 
-VELIKOST_TITULKU = 26  # hlavička SE NEŠKÁLUJE
+VELIKOST_TITULKU = 26  # hlavička se scale NEŠKÁLUJE (viz _velikosti_hlavicky)
 VELIKOST_INTERPRETA = 13
+MEZERA_NAZEV_INTERPRET = 10
+MEZERA_HLAVICKA_TAKT = 16  # nejmenší mezera mezi interpretem a tempem/taktem
 VELIKOST_SEKCE = 11
 VELIKOST_AKORDU = 17.5
 VELIKOST_REPETICE_N = 16
@@ -309,6 +311,18 @@ def _kresli_text_pres_takt(c, text, stred_doby, levy, pravy, y_baseline, velikos
     c.setFillColor(HexColor(barva_typu("jine")) if riff else BARVA_TELA_SEDA)
     c.drawCentredString(stred, y_baseline, kreslit)
     return stred - sirka / 2, stred + sirka / 2
+
+
+def _velikosti_hlavicky(nazev, interpret, dostupna_sirka):
+    """(velikost názvu, velikost interpreta). Plné velikosti, dokud se oboje
+    vejde; delší se zmenší ve stejném poměru. Mezera mezi nimi se nemění."""
+    sirka = pdfmetrics.stringWidth(nazev, FONT_POPISEK_TUCNE, VELIKOST_TITULKU)
+    mezera = 0
+    if interpret:
+        sirka += pdfmetrics.stringWidth(interpret, FONT_POPISEK, VELIKOST_INTERPRETA)
+        mezera = MEZERA_NAZEV_INTERPRET
+    pomer = min(1.0, (dostupna_sirka - mezera) / sirka) if sirka else 1.0
+    return VELIKOST_TITULKU * pomer, VELIKOST_INTERPRETA * pomer
 
 
 def _linky_pod(polozka):
@@ -673,25 +687,33 @@ def vygeneruj_pdf(pisen, akordy):
     c = canvas.Canvas(buffer, pagesize=(SIRKA_STRANKY, vyska_stranky))
 
     def kresli_hlavicku():
-        # Hlavička se NEŠKÁLUJE.
+        # Hlavička se scale NEŠKÁLUJE; zmenší se jen název s interpretem,
+        # když by narazily do tempa/taktu vpravo.
         y_baseline = vyska_stranky - OKRAJ - 28
-        c.setFont(FONT_POPISEK_TUCNE, VELIKOST_TITULKU)
-        c.setFillColorRGB(*BARVA_CERNA)
-        c.drawString(OKRAJ, y_baseline, pisen.nazev.upper())
-        if pisen.interpret:
-            x_interpret = OKRAJ + pdfmetrics.stringWidth(
-                pisen.nazev.upper(), FONT_POPISEK_TUCNE, VELIKOST_TITULKU
-            )
-            c.setFont(FONT_POPISEK, VELIKOST_INTERPRETA)
-            c.setFillColorRGB(*BARVA_SEDA)
-            c.drawString(x_interpret + 10, y_baseline, pisen.interpret)
-
-        c.setFont(FONT_POPISEK, VELIKOST_INTERPRETA)
-        c.setFillColorRGB(*BARVA_SEDA)
         text_taktu = f"{dob_vychozi}/{hodnota_vychozi}"
         if tempo:
             # JetBrains Mono nemá ♩ (U+2669) — proto text místo značky.
             text_taktu = f"{tempo} BPM   ·   {text_taktu}"
+        nazev = pisen.nazev.upper()
+        velikost_nazvu, velikost_interpreta = _velikosti_hlavicky(
+            nazev,
+            pisen.interpret,
+            SIRKA_STRANKY
+            - 2 * OKRAJ
+            - pdfmetrics.stringWidth(text_taktu, FONT_POPISEK, VELIKOST_INTERPRETA)
+            - MEZERA_HLAVICKA_TAKT,
+        )
+        c.setFont(FONT_POPISEK_TUCNE, velikost_nazvu)
+        c.setFillColorRGB(*BARVA_CERNA)
+        c.drawString(OKRAJ, y_baseline, nazev)
+        if pisen.interpret:
+            x_interpret = OKRAJ + pdfmetrics.stringWidth(nazev, FONT_POPISEK_TUCNE, velikost_nazvu)
+            c.setFont(FONT_POPISEK, velikost_interpreta)
+            c.setFillColorRGB(*BARVA_SEDA)
+            c.drawString(x_interpret + MEZERA_NAZEV_INTERPRET, y_baseline, pisen.interpret)
+
+        c.setFont(FONT_POPISEK, VELIKOST_INTERPRETA)
+        c.setFillColorRGB(*BARVA_SEDA)
         c.drawRightString(SIRKA_STRANKY - OKRAJ, y_baseline, text_taktu)
 
         y_pravitko = y_baseline - 12
