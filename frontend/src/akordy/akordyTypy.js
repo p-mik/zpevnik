@@ -99,7 +99,8 @@ const RIFF_ZNAKY_RE = /^[0-9/\\~\-_.() ]+$/
 const RIFF_JADRO_RE = /[0-9/\\~]/
 
 // Rozbor obsahu buňky (pořadí: uvozovky → `=` → akord → riff → text):
-//  druh: 'prazdne' | 'akord' | 'riff' | 'text'
+//  druh: 'prazdne' | 'akord' | 'akordy' | 'riff' | 'text'
+//  ('akordy' = víc akordů oddělených mezerami; slepená písmena se nedělí)
 //  akord ((první) akord bez basu a stopky), bas (čistý kořen za lomítkem),
 //  akord2 (druhý akord za lomítkem, má-li kvalitu), stopka
 //  stopka, text: u druhu 'text'/'riff' text k vykreslení (bez uvozovek / `=`)
@@ -113,6 +114,10 @@ export function rozlozBunku(text) {
   if (t.length > 1 && t[0] === '=') return { druh: 'riff', ...prazdne, text: t.slice(1) }
   const m = AKORD_RE.exec(t)
   if (!m) {
+    const casti = t.trim().split(/\s+/)
+    if (casti.length > 1 && casti.every((c) => AKORD_RE.test(c))) {
+      return { druh: 'akordy', ...prazdne, akordy: casti.map(rozlozBunku), text: casti.join(' ') }
+    }
     const druh = RIFF_ZNAKY_RE.test(t) && RIFF_JADRO_RE.test(t) ? 'riff' : 'text'
     return { druh, ...prazdne, text: t }
   }

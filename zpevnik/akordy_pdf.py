@@ -201,6 +201,13 @@ def _sirka_bunky(text, velikost):
         return pdfmetrics.stringWidth(r["text"], FONT_NEAKORD, velikost)
     if r["druh"] == "riff":
         return pdfmetrics.stringWidth(r["text"], FONT_AKORD, velikost)
+    if r["druh"] == "akordy":
+        mezera = pdfmetrics.stringWidth(" ", FONT_AKORD, velikost)
+        return sum(_sirka_akordu(a, velikost) for a in r["akordy"]) + mezera * (len(r["akordy"]) - 1)
+    return _sirka_akordu(r, velikost)
+
+
+def _sirka_akordu(r, velikost):
     sirka = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
     if r["bas"]:
         sirka += pdfmetrics.stringWidth("/" + r["bas"], FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
@@ -229,9 +236,16 @@ def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
         c.drawCentredString(x_stred, y_baseline, r["text"])
         return
     c.setFillColor(barva_akordu)
+    x = x_stred - _sirka_bunky(text, velikost) / 2
+    mezera = pdfmetrics.stringWidth(" ", FONT_AKORD, velikost)
+    for akord in r.get("akordy") or [r]:
+        _kresli_akord(c, akord, x, y_baseline, velikost)
+        x += _sirka_akordu(akord, velikost) + mezera
+
+
+def _kresli_akord(c, r, x_start, y_baseline, velikost):
     c.setFont(FONT_AKORD, velikost)
     sirka_hlavni = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
-    x_start = x_stred - _sirka_bunky(text, velikost) / 2
     c.drawString(x_start, y_baseline, r["akord"])
     if r["akord2"]:
         # Druhý akord stejnou velikostí a barvou, mezi nimi "/".
@@ -245,7 +259,7 @@ def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
         )
     if r["stopka"]:
         c.circle(
-            x_stred,
+            x_start + _sirka_akordu(r, velikost) / 2,
             y_baseline - velikost * STOPKA_POD_BASELINE,
             max(STOPKA_POLOMER * velikost / VELIKOST_AKORDU, 0.4),
             stroke=0,

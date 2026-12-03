@@ -76,6 +76,16 @@
     ["\"757\"", "text", null, null, false, "757", null],
     ["____", "text", null, null, false, "____", null],
     ["=", "text", null, null, false, "=", null],
-    ["Am", "akord", "Am", null, false, "Am", null]
+    ["Am", "akord", "Am", null, false, "Am", null],
+    ["E E", "akordy", null, null, false, "E E", null],
+    ["E    E", "akordy", null, null, false, "E E", null],
+    ["A A", "akordy", null, null, false, "A A", null],
+    ["Am G", "akordy", null, null, false, "Am G", null],
+    ["C/E G!", "akordy", null, null, false, "C/E G!", null],
+    ["E EE", "text", null, null, false, "E EE", null],
+    ["EE", "text", null, null, false, "EE", null],
+    ["D #", "text", null, null, false, "D #", null],
+    ["G#m7/D#m7", "akord", "G#m7", null, false, "G#m7/D#m7", "D#m7"],
+    ["\"E E\"", "text", null, null, false, "E E", null]
   ]
 }

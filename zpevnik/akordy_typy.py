@@ -102,14 +102,17 @@ def normalizuj_pod(pod):
 
 def rozloz_bunku(text):
     """Rozbor obsahu buňky. Vrací slovník:
-    - druh: "prazdne" | "akord" | "riff" | "text"
+    - druh: "prazdne" | "akord" | "akordy" | "riff" | "text"
     - akord (str|None): (první) akord — kořen + kvalita bez basu a stopky
     - bas (str|None): čistý kořen za lomítkem (C/E)
     - akord2 (str|None): druhý akord za lomítkem, má-li kvalitu (C/Am7)
     - stopka (bool)
     - text (str): u druhu "text" a "riff" text k vykreslení (bez uvozovek / `=`)
 
-    Pořadí rozhodování: uvozovky → `=` → akord → riff podle znaků → text.
+    - akordy (list): jen u druhu "akordy" — rozbory jednotlivých akordů
+
+    Pořadí rozhodování: uvozovky → `=` → akord → víc akordů oddělených
+    mezerami → riff podle znaků → text. Slepená písmena (`EE`) se nedělí.
     """
     text = text or ""
     ostatni = {"akord": None, "bas": None, "akord2": None, "stopka": False}
@@ -121,6 +124,14 @@ def rozloz_bunku(text):
         return {"druh": "riff", **ostatni, "text": text[1:]}
     m = AKORD_RE.match(text)
     if not m:
+        casti = text.split()
+        if len(casti) > 1 and all(AKORD_RE.match(c) for c in casti):
+            return {
+                "druh": "akordy",
+                **ostatni,
+                "akordy": [rozloz_bunku(c) for c in casti],
+                "text": " ".join(casti),
+            }
         if _RIFF_ZNAKY_RE.match(text) and _RIFF_JADRO_RE.search(text):
             return {"druh": "riff", **ostatni, "text": text}
         return {"druh": "text", **ostatni, "text": text}

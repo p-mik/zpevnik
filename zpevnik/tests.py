@@ -2899,7 +2899,7 @@ class AkordyRozborBunkyTests(TestCase):
                 self.assertEqual(r["bas"], bas)
                 self.assertEqual(r["akord2"], zbytek[0] if zbytek else None)
                 self.assertEqual(r["stopka"], stopka)
-                if druh in ("text", "riff"):
+                if druh in ("text", "riff", "akordy"):
                     self.assertEqual(r["text"], vykresli)
 
 
@@ -3371,3 +3371,40 @@ class HlavickaNaVyskuTests(TestCase):
                 sirka += pdfmetrics.stringWidth(interpret, a.FONT_POPISEK, vi)
             self.assertLess(vn, a.VELIKOST_TITULKU)
             self.assertAlmostEqual(sirka, 380, places=3)
+
+
+class ViceAkorduVBunceTests(TestCase):
+    def test_mrizku_rozsiri_mene_nez_stejny_text_jako_pokyn(self):
+        from zpevnik.akordy_pdf import _sirky_pozic, _zaregistruj_fonty
+
+        _zaregistruj_fonty()
+
+        def sirka(text):
+            return _sirky_pozic([{"takty": [{"bunky": [text, "G"]}]}], 20.0, 17.5)[0]
+
+        self.assertLess(sirka("E    E"), sirka('"E    E"'))
+        self.assertEqual(sirka("E    E"), sirka("E E"))
+
+    def test_kazdy_akord_se_kresli_barvou_sekce_a_stopka_pod_svym(self):
+        from unittest import mock
+
+        from reportlab.pdfgen.canvas import Canvas
+
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        data = {
+            "schema": 3,
+            "takt": {"dob": 1, "hodnota": 4},
+            "sekce": [
+                {"nazev": "", "radky": [{"takty": [{"bunky": ["C/E G!"]}]}], "repetice": [], "volty": []}
+            ],
+        }
+        with mock.patch.object(Canvas, "drawString", autospec=True) as text, mock.patch.object(
+            Canvas, "circle", autospec=True
+        ) as kruh:
+            vygeneruj_pdf(Pisen(nazev="T"), data)
+        x = {call.args[3]: call.args[1] for call in text.call_args_list}
+        self.assertLess(x["C"], x["/E"])
+        self.assertLess(x["/E"], x["G"])
+        self.assertEqual(kruh.call_count, 1)
+        self.assertGreater(kruh.call_args.args[1], x["G"])
