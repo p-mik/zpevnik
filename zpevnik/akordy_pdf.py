@@ -51,7 +51,8 @@ položku typu "nadpis" místo "radek": kreslí se jen jméno sekce, žádná
 mřížka. S `krat`/`poznamka` je to odkazovaná sekce (`2x` barvou typu a
 šedá poznámka); po sobě jdoucí sekce bez řádků se sází hustě.
 
-TAB POD ŘÁDKEM (`radky[].pod`): drobný šedý text pod každým taktem. Šířky
+TAB POD ŘÁDKEM (`radky[].pod`): linky drobného šedého textu pod takty (shora
+v pořadí dat), `struna` v gutteru těsně před první taktovou čarou. Šířky
 taktů neovlivňuje — když se nevejde, zmenší se, případně ořízne.
 """
 
@@ -64,7 +65,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from .akordy_typy import BARVA_SEDA as HEX_SEDA
+from .akordy_typy import BARVA_SEDA as HEX_SEDA, normalizuj_pod
 from .akordy_typy import barva_typu, efektivni_typ, rozloz_bunku
 
 FONTS_DIR = os.path.join(os.path.dirname(__file__), "fonts")
@@ -105,7 +106,9 @@ MEZERA_MEZI_SEKCEMI = 18  # mezi poslední řádkou jedné sekce a první dalš�
 # řádků, viz "nadpis" v _radky_s_metadaty — tam kromě samotného nadpisu nic jiného
 # hranici sekce nenaznačuje, žádná mřížka)
 MEZERA_PRO_BADGE = 11  # NAVÍC před řádkem, který má aspoň jeden takt s vlastním taktem
-MEZERA_PRO_POD = 14  # NAVÍC pod řádkem s neprázdným `pod`
+MEZERA_PRO_POD = 14  # NAVÍC pod řádkem s `pod` — první linka
+POD_VYSKA_LINKY = 1.15  # násobek velikosti písma tabu, každá další linka
+POD_ODSTUP_STRUNY = 4  # struna končí tolik před první taktovou čarou
 POD_POMER_VELIKOSTI = 0.65  # násobek velikosti akordu
 POD_BASELINE_OFFSET = 10.5  # pod spodní hranou řádku
 POD_ODSAZENI = 3  # od taktové čáry
@@ -268,8 +271,27 @@ def _text_pod(text, dostupna_sirka, zakladni_velikost):
     return text + "…", velikost
 
 
-def _ma_pod(polozka):
-    return polozka["typ"] == "radek" and any(polozka["radek"].get("pod") or [])
+def _linky_pod(polozka):
+    """Linky tabu k vykreslení; [] když v `pod` není vůbec žádný text."""
+    if polozka["typ"] != "radek":
+        return []
+    linky = normalizuj_pod(polozka["radek"].get("pod"))
+    if not any(linka.get("struna") or any(linka["takty"]) for linka in linky):
+        return []
+    return linky
+
+
+def _velikost_pod(velikost_akordu):
+    return max(velikost_akordu * POD_POMER_VELIKOSTI, TECHNICKY_MIN_VELIKOST)
+
+
+def _vyska_pod(polozka, scale):
+    """Místo, které tab pod řádkem zabere navíc."""
+    pocet = len(_linky_pod(polozka))
+    if not pocet:
+        return 0.0
+    vyska_linky = _velikost_pod(VELIKOST_AKORDU * scale) * POD_VYSKA_LINKY
+    return MEZERA_PRO_POD * scale + (pocet - 1) * vyska_linky
 
 
 def _mezera_za(polozky, i):
@@ -511,8 +533,7 @@ def _vyska_obsahu(polozky, scale):
         if _ma_navic_nad_radkem(polozka):
             celkem += mezera_pro_badge
         celkem += vyska_radku
-        if _ma_pod(polozka):
-            celkem += MEZERA_PRO_POD * scale
+        celkem += _vyska_pod(polozka, scale)
         if i < posledni_index:
             celkem += _mezera_za(polozky, i) * scale
     return celkem
@@ -812,28 +833,32 @@ def vygeneruj_pdf(pisen, akordy):
             )
 
         # --- tab pod řádkem ---
-        if _ma_pod(polozka):
+        velikost_tabu = _velikost_pod(velikost_akordu)
+        for i_linka, linka in enumerate(_linky_pod(polozka)):
+            y_linky = (
+                y_radku
+                - vyska_radku
+                - POD_BASELINE_OFFSET * scale
+                - i_linka * velikost_tabu * POD_VYSKA_LINKY
+            )
+            c.setFillColor(BARVA_TELA_SEDA)
+            if linka.get("struna"):
+                c.setFont(FONT_POPISEK, velikost_tabu)
+                c.drawRightString(x0 - POD_ODSTUP_STRUNY * scale, y_linky, linka["struna"])
             x_takt = x0
             pozice_pod = 0
-            for takt_v_radku, text in zip(radek["takty"], radek["pod"]):
+            for takt_v_radku, text in zip(radek["takty"], linka["takty"]):
                 pocet = len(takt_v_radku["bunky"])
                 sirka_taktu = sum(sirky_pozic[pozice_pod : pozice_pod + pocet])
                 if text:
-                    text, velikost_pod = _text_pod(
-                        text,
-                        sirka_taktu - 2 * POD_ODSAZENI * scale,
-                        max(velikost_akordu * POD_POMER_VELIKOSTI, TECHNICKY_MIN_VELIKOST),
+                    text, velikost_textu = _text_pod(
+                        text, sirka_taktu - 2 * POD_ODSAZENI * scale, velikost_tabu
                     )
-                    c.setFont(FONT_POPISEK, velikost_pod)
-                    c.setFillColor(BARVA_TELA_SEDA)
-                    c.drawString(
-                        x_takt + POD_ODSAZENI * scale,
-                        y_radku - vyska_radku - POD_BASELINE_OFFSET * scale,
-                        text,
-                    )
+                    c.setFont(FONT_POPISEK, velikost_textu)
+                    c.drawString(x_takt + POD_ODSAZENI * scale, y_linky, text)
                 x_takt += sirka_taktu
                 pozice_pod += pocet
-            y -= MEZERA_PRO_POD * scale
+        y -= _vyska_pod(polozka, scale)
 
         y -= vyska_radku + _mezera_za(polozky, i_polozka) * scale
 

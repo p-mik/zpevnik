@@ -89,6 +89,17 @@ _RIFF_ZNAKY_RE = re.compile(r"^[0-9/\\~\-_.() ]+$")
 _RIFF_JADRO_RE = re.compile(r"[0-9/\\~]")
 
 
+def normalizuj_pod(pod):
+    """Tab pod řádkem (F2b) je seznam linek `{struna, takty}`. Starý tvar (F2,
+    seznam stringů po taktech) se převede na jednu linku bez struny. Nic →
+    prázdný seznam. Neznámé tvary vrací beze změny, ať je odmítne validace."""
+    if not pod:
+        return []
+    if isinstance(pod, list) and all(isinstance(p, str) for p in pod):
+        return [{"struna": "", "takty": list(pod)}]
+    return pod
+
+
 def rozloz_bunku(text):
     """Rozbor obsahu buňky. Vrací slovník:
     - druh: "prazdne" | "akord" | "riff" | "text"

@@ -3066,12 +3066,24 @@ class AkordovyZapisF2Tests(TestCase):
         return s
 
     def test_platna_nova_pole_projdou_a_ulozi_se(self):
-        data = self.zapis({"pod": ["A: 5 7", ""]}, krat=16, poznamka="x" * 40)
+        linky = [{"struna": "e", "takty": ["5 7", ""]}]
+        data = self.zapis({"pod": linky}, krat=16, poznamka="x" * 40)
         s = self.serializer(data)
         self.assertEqual(s.errors, {})
         sekce = s.validated_data["sekce"][0]
         self.assertEqual((sekce["krat"], sekce["poznamka"]), (16, "x" * 40))
-        self.assertEqual(sekce["radky"][0]["pod"], ["A: 5 7", ""])
+        self.assertEqual(sekce["radky"][0]["pod"], linky)
+
+    def test_stary_tvar_pod_se_prevede_a_prazdny_se_neulozi(self):
+        s = self.serializer(self.zapis({"pod": ["A: 5 7", ""]}))
+        self.assertEqual(s.errors, {})
+        self.assertEqual(
+            s.validated_data["sekce"][0]["radky"][0]["pod"],
+            [{"struna": "", "takty": ["A: 5 7", ""]}],
+        )
+        s = self.serializer(self.zapis({"pod": []}))
+        self.assertEqual(s.errors, {})
+        self.assertNotIn("pod", s.validated_data["sekce"][0]["radky"][0])
 
     def test_neplatne_hodnoty_neprojdou(self):
         pripady = {
@@ -3081,6 +3093,12 @@ class AkordovyZapisF2Tests(TestCase):
             "pod kratsi": self.zapis({"pod": ["1"]}),
             "pod delsi": self.zapis({"pod": ["1", "2", "3"]}),
             "pod 41 znaku": self.zapis({"pod": ["x" * 41, ""]}),
+            "linka kratsi": self.zapis({"pod": [{"struna": "e", "takty": ["1"]}]}),
+            "linka delsi": self.zapis({"pod": [{"struna": "e", "takty": ["1", "2", "3"]}]}),
+            "linka 41 znaku": self.zapis({"pod": [{"struna": "e", "takty": ["x" * 41, ""]}]}),
+            "struna 4 znaky": self.zapis({"pod": [{"struna": "Esus", "takty": ["", ""]}]}),
+            "7 linek": self.zapis({"pod": [{"struna": "e", "takty": ["", ""]}] * 7}),
+            "smiseny tvar": self.zapis({"pod": ["1", {"struna": "e", "takty": ["", ""]}]}),
         }
         for popis, data in pripady.items():
             with self.subTest(popis):
@@ -3111,12 +3129,31 @@ class AkordyPdfF2Tests(TestCase):
         data = _nacti_json(AKORDY_UKAZKA_F2)
         radek = data["sekce"][8]["radky"][2]
         s_pod = _vyska_stranky_pdf(self.pdf(data))
-        radek["pod"] = ["", "", "", ""]
+        radek["pod"] = [{"struna": "", "takty": ["", "", "", ""]}]
         s_prazdnym = _vyska_stranky_pdf(self.pdf(data))
         del radek["pod"]
         bez = _vyska_stranky_pdf(self.pdf(data))
         self.assertGreater(s_pod, bez)
         self.assertEqual(s_prazdnym, bez)
+
+    def test_dve_linky_jsou_vyssi_nez_jedna_stary_tvar_jako_jedna(self):
+        data = _nacti_json(AKORDY_UKAZKA_F2)
+        radek = data["sekce"][8]["radky"][2]
+        dve = _vyska_stranky_pdf(self.pdf(data))
+        radek["pod"] = radek["pod"][1:]
+        jedna = _vyska_stranky_pdf(self.pdf(data))
+        radek["pod"] = radek["pod"][0]["takty"]
+        stary = _vyska_stranky_pdf(self.pdf(data))
+        self.assertGreater(dve, jedna)
+        self.assertEqual(stary, jedna)
+
+    def test_renderer_umi_stary_tvar_bez_serializeru(self):
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        data = _nacti_json(AKORDY_UKAZKA_F2)
+        data["sekce"][8]["radky"][2]["pod"] = ["1", "2", "3", "4"]
+        pdf = vygeneruj_pdf(Pisen(nazev="Ukázka", interpret="Zpěvník"), data)
+        self.assertTrue(pdf.startswith(b"%PDF"))
 
     def test_husta_mezera_jen_mezi_sekcemi_bez_radku(self):
         from zpevnik.akordy_pdf import (

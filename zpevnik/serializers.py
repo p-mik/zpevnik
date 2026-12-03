@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from rest_framework import serializers
 
-from .akordy_typy import TYPY_SEKCE
+from .akordy_typy import TYPY_SEKCE, normalizuj_pod
 from .models import (
     Anotace,
     Pisen,
@@ -169,6 +169,8 @@ MAX_TAKTU_NA_RADEK = 64
 MAX_DELKA_SEKCE = 30
 MAX_SEKCI = 50
 MAX_ZNAKU_POD = 40
+MAX_LINEK_POD = 6
+MAX_ZNAKU_STRUNA = 3
 MAX_ZNAKU_POZNAMKA = 40
 
 
@@ -224,17 +226,37 @@ class TaktVRadkuSerializer(serializers.Serializer):
     takt = TaktSerializer(required=False)
 
 
-class RadekZapisuSerializer(serializers.Serializer):
-    takty = TaktVRadkuSerializer(many=True, allow_empty=False)
-    # Tab pod řádkem (F2): jeden string na každý takt, nepovinné.
-    pod = serializers.ListField(
-        child=serializers.CharField(max_length=MAX_ZNAKU_POD, allow_blank=True),
-        required=False,
+class LinkaPodSerializer(serializers.Serializer):
+    """Jedna linka tabu pod řádkem: struna + string na každý takt řádku."""
+
+    struna = serializers.CharField(max_length=MAX_ZNAKU_STRUNA, allow_blank=True, default="")
+    takty = serializers.ListField(
+        child=serializers.CharField(max_length=MAX_ZNAKU_POD, allow_blank=True)
     )
 
+
+class RadekZapisuSerializer(serializers.Serializer):
+    takty = TaktVRadkuSerializer(many=True, allow_empty=False)
+    # Tab pod řádkem (F2b): seznam linek, nepovinné. Přijímá i starý tvar
+    # (F2, seznam stringů), ukládá se vždy nový.
+    pod = LinkaPodSerializer(many=True, required=False)
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and "pod" in data:
+            data = dict(data)
+            pod = normalizuj_pod(data.pop("pod"))
+            if pod:
+                data["pod"] = pod
+        return super().to_internal_value(data)
+
     def validate(self, attrs):
-        if "pod" in attrs and len(attrs["pod"]) != len(attrs["takty"]):
-            raise serializers.ValidationError("`pod` musí mít stejně položek jako `takty`.")
+        pod = attrs.get("pod", [])
+        if len(pod) > MAX_LINEK_POD:
+            raise serializers.ValidationError(f"Nejvýš {MAX_LINEK_POD} linek `pod` na řádek.")
+        if any(len(linka["takty"]) != len(attrs["takty"]) for linka in pod):
+            raise serializers.ValidationError(
+                "Každá linka `pod` musí mít stejně položek jako `takty`."
+            )
         return attrs
 
     def validate_takty(self, value):
