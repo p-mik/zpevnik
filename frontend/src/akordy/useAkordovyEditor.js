@@ -16,6 +16,11 @@ import {
   nastavPoznamku as nastavPoznamkuModel,
   prepniPod as prepniPodModel,
   upravPod as upravPodModel,
+  upravStrunu as upravStrunuModel,
+  pridejLinku as pridejLinkuModel,
+  smazLinku as smazLinkuModel,
+  posunLinku as posunLinkuModel,
+  normalizujZapis,
   odeberTaktZeSekce,
   posunSekciVPoli,
   pridejTaktDoRadku,
@@ -50,7 +55,7 @@ export function useAkordovyEditor(verzeId) {
       .get(`/api/verze-pisni/${verzeId}/akordy/`)
       .then((data) => {
         if (zruseno) return
-        const nacteny = data && data.schema ? data : PRAZDNY_ZAPIS
+        const nacteny = data && data.schema ? normalizujZapis(data) : PRAZDNY_ZAPIS
         setZapis(nacteny)
         setUlozeno(JSON.stringify(nacteny))
       })
@@ -136,8 +141,31 @@ export function useAkordovyEditor(verzeId) {
   )
 
   const upravPod = useCallback(
-    (sekceIdx, radekIdx, taktIdx, text) =>
-      upravRadek(sekceIdx, radekIdx, (r) => upravPodModel(r, taktIdx, text)),
+    (sekceIdx, radekIdx, linkaIdx, taktIdx, text) =>
+      upravRadek(sekceIdx, radekIdx, (r) => upravPodModel(r, linkaIdx, taktIdx, text)),
+    [upravRadek],
+  )
+
+  const upravStrunu = useCallback(
+    (sekceIdx, radekIdx, linkaIdx, struna) =>
+      upravRadek(sekceIdx, radekIdx, (r) => upravStrunuModel(r, linkaIdx, struna)),
+    [upravRadek],
+  )
+
+  const pridejLinku = useCallback(
+    (sekceIdx, radekIdx) => upravRadek(sekceIdx, radekIdx, pridejLinkuModel),
+    [upravRadek],
+  )
+
+  const smazLinku = useCallback(
+    (sekceIdx, radekIdx, linkaIdx) =>
+      upravRadek(sekceIdx, radekIdx, (r) => smazLinkuModel(r, linkaIdx)),
+    [upravRadek],
+  )
+
+  const posunLinku = useCallback(
+    (sekceIdx, radekIdx, linkaIdx, smer) =>
+      upravRadek(sekceIdx, radekIdx, (r) => posunLinkuModel(r, linkaIdx, smer)),
     [upravRadek],
   )
 
@@ -356,6 +384,10 @@ export function useAkordovyEditor(verzeId) {
     nastavPoznamku,
     prepniPod,
     upravPod,
+    upravStrunu,
+    pridejLinku,
+    smazLinku,
+    posunLinku,
     rozdelSekci,
     spojSePredchozi,
     posunSekci,

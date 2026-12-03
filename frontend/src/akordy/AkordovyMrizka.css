@@ -512,6 +512,55 @@
   font-size: 11px;
   color: var(--akordy-seda);
 }
+/* Linka tabu: [struna] políčko [↑↓×]. Struna jen v prvním taktu, akce jen v
+   posledním; `width: 0` ať linka takt neroztáhne. */
+.akordy-pod-linka {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 0;
+  min-width: 100%;
+}
+.akordy-pod-linka .akordy-pod-input {
+  flex: 1;
+  min-width: 0;
+}
+.akordy-pod-linka .akordy-pod-struna {
+  flex: 0 0 calc(3ch + 8px);
+  width: calc(3ch + 8px);
+  font-weight: 700;
+  text-align: right;
+}
+.akordy-pod-akce {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.akordy-pod-akce button {
+  width: 18px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--akordy-seda);
+  cursor: pointer;
+}
+.akordy-pod-akce button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.akordy-pod-pridat {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-ar-display);
+  font-size: 11px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--akordy-seda);
+  cursor: pointer;
+}
 /* Zapnutý přepínač "tab" zůstává vidět i bez najetí na řádek. */
 .akordy-radek-pod {
   font-family: var(--font-ar-display);

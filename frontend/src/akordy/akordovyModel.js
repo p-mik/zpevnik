@@ -73,6 +73,8 @@ export function nastavTypSekce(sekce, typ) {
 export const MAX_KRAT = 16
 export const MAX_ZNAKU_POZNAMKA = 40
 export const MAX_ZNAKU_POD = 40
+export const MAX_LINEK_POD = 6
+export const MAX_ZNAKU_STRUNA = 3
 
 export function nastavKrat(sekce, hodnota) {
   const { krat: _stare, ...zbytek } = sekce
@@ -86,24 +88,99 @@ export function nastavPoznamku(sekce, text) {
   return text ? { ...zbytek, poznamka: text } : zbytek
 }
 
-// --- tab pod řádkem (`radek.pod`, jeden string na takt) ---
+// --- tab pod řádkem (`radek.pod`: linky `{struna, takty}`, string na takt) ---
+
+const prazdnaLinka = (pocetTaktu, struna = '') => ({ struna, takty: Array(pocetTaktu).fill('') })
+
+// Starý tvar (F2: seznam stringů po taktech) → jedna linka bez struny.
+// Stejné jako `normalizuj_pod` v backendu.
+export function normalizujRadek(radek) {
+  if (!radek.pod) return radek
+  if (!radek.pod.length) {
+    const { pod: _zahozeno, ...zbytek } = radek
+    return zbytek
+  }
+  if (radek.pod.every((p) => typeof p === 'string')) {
+    return { ...radek, pod: [{ struna: '', takty: [...radek.pod] }] }
+  }
+  return radek
+}
+
+export function normalizujZapis(zapis) {
+  return { ...zapis, sekce: zapis.sekce.map((s) => ({ ...s, radky: s.radky.map(normalizujRadek) })) }
+}
+
+export function maObsahPod(pod) {
+  return Boolean(pod?.some((l) => l.struna || l.takty.some((t) => t)))
+}
 
 export function prepniPod(radek) {
   if (radek.pod) {
     const { pod: _zahozeno, ...zbytek } = radek
     return zbytek
   }
-  return { ...radek, pod: Array(radek.takty.length).fill('') }
+  return { ...radek, pod: [prazdnaLinka(radek.takty.length)] }
 }
 
-export function upravPod(radek, taktIdx, text) {
+function upravLinku(radek, linkaIdx, uprava) {
   if (!radek.pod) return radek
-  return { ...radek, pod: radek.pod.map((p, i) => (i === taktIdx ? text : p)) }
+  return { ...radek, pod: radek.pod.map((l, i) => (i === linkaIdx ? uprava(l) : l)) }
+}
+
+export function upravPod(radek, linkaIdx, taktIdx, text) {
+  return upravLinku(radek, linkaIdx, (l) => ({
+    ...l,
+    takty: l.takty.map((p, i) => (i === taktIdx ? text : p)),
+  }))
+}
+
+export function upravStrunu(radek, linkaIdx, struna) {
+  return upravLinku(radek, linkaIdx, (l) => ({ ...l, struna }))
+}
+
+export function pridejLinku(radek) {
+  if (!radek.pod || radek.pod.length >= MAX_LINEK_POD) return radek
+  return { ...radek, pod: [...radek.pod, prazdnaLinka(radek.takty.length)] }
+}
+
+// Smazání poslední linky = vypnutí tabu.
+export function smazLinku(radek, linkaIdx) {
+  if (!radek.pod) return radek
+  if (radek.pod.length === 1) return prepniPod(radek)
+  return { ...radek, pod: radek.pod.filter((_, i) => i !== linkaIdx) }
+}
+
+export function posunLinku(radek, linkaIdx, smer) {
+  const cil = linkaIdx + smer
+  if (!radek.pod || cil < 0 || cil >= radek.pod.length) return radek
+  const pod = [...radek.pod]
+  ;[pod[linkaIdx], pod[cil]] = [pod[cil], pod[linkaIdx]]
+  return { ...radek, pod }
 }
 
 // Řádek z daných taktů; `pod` jen když ho řádek měl.
 function sestavRadek(takty, pod) {
   return pod ? { takty, pod } : { takty }
+}
+
+// Totéž na `takty` KAŽDÉ linky.
+function mapTaktyPod(pod, uprava) {
+  return pod && pod.map((l) => ({ ...l, takty: uprava(l.takty) }))
+}
+
+// Spojení tabů dvou řádků: linky se párují podle struny (stejnojmenné v pořadí
+// výskytu), nespárované dostanou na druhé straně prázdné takty.
+function spojPod(horni, dolni) {
+  if (!horni.pod && !dolni.pod) return undefined
+  const zbyva = [...(dolni.pod || [])]
+  const prazdne = (r) => Array(r.takty.length).fill('')
+  const vysledek = (horni.pod || []).map((linka) => {
+    const i = zbyva.findIndex((l) => l.struna === linka.struna)
+    const par = i >= 0 ? zbyva.splice(i, 1)[0] : null
+    return { ...linka, takty: [...linka.takty, ...(par ? par.takty : prazdne(dolni))] }
+  })
+  zbyva.forEach((linka) => vysledek.push({ ...linka, takty: [...prazdne(horni), ...linka.takty] }))
+  return vysledek
 }
 
 // --- efektivní takt taktu v řádku (vlastní přepis, nebo výchozí) ---
@@ -141,7 +218,7 @@ export function flatIndexZPozice(radek, taktIdx, dobaIdx) {
 
 export function pridejTaktDoRadku(radek, dobVychozi) {
   const takty = [...radek.takty, novyTakt(dobVychozi)]
-  return sestavRadek(takty, radek.pod && [...radek.pod, ''])
+  return sestavRadek(takty, mapTaktyPod(radek.pod, (p) => [...p, '']))
 }
 
 // Sdílená logika pro repetice I volty: po smazání taktu na globálním
@@ -179,7 +256,10 @@ export function odeberTaktZeSekce(sekce, radekIdx, taktIdx) {
     noveRadky = sekce.radky.map((r, ri) => {
       if (ri !== radekIdx) return r
       const takty = r.takty.filter((_, ti) => ti !== taktIdx)
-      return sestavRadek(takty, r.pod && r.pod.filter((_, ti) => ti !== taktIdx))
+      return sestavRadek(
+        takty,
+        mapTaktyPod(r.pod, (p) => p.filter((_, ti) => ti !== taktIdx)),
+      )
     })
   }
 
@@ -578,8 +658,8 @@ export function rozdelRadekOdTaktu(sekce, radekIdx, taktIdx) {
   noveRadky.splice(
     radekIdx,
     1,
-    sestavRadek(radek.takty.slice(0, taktIdx), radek.pod?.slice(0, taktIdx)),
-    sestavRadek(radek.takty.slice(taktIdx), radek.pod?.slice(taktIdx)),
+    sestavRadek(radek.takty.slice(0, taktIdx), mapTaktyPod(radek.pod, (p) => p.slice(0, taktIdx))),
+    sestavRadek(radek.takty.slice(taktIdx), mapTaktyPod(radek.pod, (p) => p.slice(taktIdx))),
   )
   return { ok: true, sekce: { ...sekce, radky: noveRadky } }
 }
@@ -602,11 +682,10 @@ export function spojRadekSPredchozim(sekce, radekIdx) {
   if (radekIdx <= 0 || radekIdx >= sekce.radky.length) return sekce
   const predchozi = sekce.radky[radekIdx - 1]
   const aktualni = sekce.radky[radekIdx]
-  const podRadku = (r) => r.pod || Array(r.takty.length).fill('')
-  const spojenyRadek = sestavRadek(
-    [...predchozi.takty, ...aktualni.takty],
-    (predchozi.pod || aktualni.pod) && [...podRadku(predchozi), ...podRadku(aktualni)],
-  )
+  const pod = spojPod(predchozi, aktualni)
+  // Víc linek, než se vejde: nespojovat, ať se nic neztratí.
+  if (pod && pod.length > MAX_LINEK_POD) return sekce
+  const spojenyRadek = sestavRadek([...predchozi.takty, ...aktualni.takty], pod)
   const radky = [...sekce.radky]
   radky.splice(radekIdx - 1, 2, spojenyRadek)
   return { ...sekce, radky }
