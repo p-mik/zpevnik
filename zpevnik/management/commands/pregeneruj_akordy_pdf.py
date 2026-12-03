@@ -13,6 +13,9 @@ bylo) a `upraveno` se nepřepisuje (jde o údržbu, ne o úpravu obsahu).
 Anotace jsou ve zlomcích stránky — při změně rozvržení mohou ujet, proto se
 u každé verze vypisuje jejich počet (napříč všemi vlastníky).
 
+U každé verze se vypíše i scale sazby a jestli se dělí na 2 takty na řádek
+(viz `akordy_pdf.rozvrzeni`).
+
 Chyba jedné verze nesmí shodit ostatní: vypíše se a jede se dál, na konci
 je exit code 1, pokud něco selhalo.
 """
@@ -20,8 +23,21 @@ je exit code 1, pokud něco selhalo.
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 
-from zpevnik.akordy_pdf import vygeneruj_pdf
+from zpevnik.akordy_pdf import rozvrzeni, vygeneruj_pdf
 from zpevnik.models import Anotace, VerzePisne
+
+
+def _popis_sazby(akordy):
+    try:
+        plan = rozvrzeni(akordy)
+    except Exception:  # noqa: BLE001 — vadný zápis ohlásí až samotné generování
+        return "scale ?"
+    if plan["taktu_na_radek"] == 4:
+        return f"scale {plan['scale']:.3f}"
+    return (
+        f"scale {plan['scale']:.3f} · dělí se na {plan['taktu_na_radek']} takty "
+        f"(se 4 takty {plan['scale_4_takty']:.3f})"
+    )
 
 
 class Command(BaseCommand):
@@ -52,7 +68,7 @@ class Command(BaseCommand):
             popis = (
                 f"verze id={verze.pk} · píseň id={verze.pisen_id} „{verze.pisen.nazev}“ · "
                 f"číslo verze {verze.cislo if verze.cislo is not None else '-'} · "
-                f"anotací {pocet_anotaci}"
+                f"anotací {pocet_anotaci} · {_popis_sazby(verze.akordy)}"
             )
 
             if not provest:

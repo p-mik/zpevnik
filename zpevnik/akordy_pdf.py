@@ -12,8 +12,11 @@ popisky, Regular = hlavička, Italic = neakordový text v buňce).
 Kreslí se přímo přes nízkoúrovňové Canvas API (ne platypus/flowables) —
 mřížka akordů s ručním umisťováním potřebuje přesnou kontrolu pozic.
 
-ŘÁDEK = ŘÁDEK. Appka sama nikdy nezalamuje — jak je řádek napsaný v
-editoru, tak vyjde v PDF.
+ŘÁDEK = ŘÁDEK, s jedinou výjimkou. Jak je řádek napsaný v editoru, tak vyjde
+v PDF — ledaže by při 4 taktech na řádek vyšel scale dokumentu pod
+`MIN_SCALE_PRO_4_TAKTY`. Pak se CELÝ dokument (ať je mřížka v písni jednotná)
+sází po 2 taktech: každý řádek se rozdělí po dvou, lichý zbytek je kratší
+řádek. Jen v PDF — zápis ani editor se nemění (viz `rozvrzeni`).
 
 ZAROVNÁNÍ DO MŘÍŽKY: šířka doby se neurčuje uvnitř taktu, ale pro každou
 POZICI doby v řádku (0-based, napříč VŠEMI takty toho řádku) — je to max
@@ -27,17 +30,18 @@ pro ostatní řádky, co na ni sahají. Prázdná doba se nikdy nerozšiřuje
 nevešel její akord (žádné lokální zmenšování písma, žádné přetékání do
 sousední doby).
 
-Stránka je A4 NA ŠÍŘKU (landscape) — dřív se sdílená mřížka omezovala jen
-na jednu stránku (s měkkým prahem na scale), protože mřížka sdílená přes
-celý dokument u husté písně jako Africa (26 řádků, akordy typu
-G#m7/D#m7) srážela scale na ~0.57, i když žádný jednotlivý řádek sám o
-sobě tak široký nebyl. Landscape dává asi 1,4× šířky obsahu navíc oproti
-portrétu, což tenhle problém řeší přímo (viz report u příslušného
-committu pro čísla) — proto stačí jedna mřížka pro celý dokument, žádné
-dělení podle scale.
+Stránka je A4 NA VÝŠKU — na pódiu je iPad na výšku a PDF na šířku se na něm
+zmenšilo na šířku displeje, takže akordy vycházely malé. Dřív se na landscape
+přešlo proto, že sdílená mřížka u husté písně srážela scale; tomu teď brání
+mimo jiné to, že dlouhý text v jinak prázdném taktu mřížku neroztahuje.
+
+TEXT PŘES CELÝ TAKT: buňka, která není akord (riff, `=…`, pokyn), a je v taktu
+jediná neprázdná, nepřispívá do šířek pozic. Vejde se do šířky celého taktu
+(jinak zmenší písmo, nakonec ořízne `…`) a tečky za ní v tom taktu se
+nekreslí. Akordy a takty s víc obsazenými buňkami se chovají beze změny.
 
 BEZ STRÁNKOVÁNÍ — dokument je VŽDY jedna souvislá stránka: šířka zůstává
-pevná (A4 na šířku), ale VÝŠKA stránky se dopočítá podle obsahu (součet
+pevná (A4 na výšku), ale VÝŠKA stránky se dopočítá podle obsahu (součet
 výšek všech řádků/mezer, viz `_vyska_obsahu`), než se vůbec založí
 Canvas. Scale se počítá jen ze ŠÍŘKY (`_najdi_scale`) — výška do něj
 nijak nevstupuje, je to až důsledek. Dřívější stránkování podle výšky
@@ -60,7 +64,7 @@ import io
 import os
 
 from reportlab.lib.colors import HexColor
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -87,16 +91,17 @@ def _zaregistruj_fonty():
     _fonty_zaregistrovany = True
 
 
-# --- rozměry (body, A4 na šířku = 842 x 595) — svislé rozměry (výšky
+# --- rozměry (body, A4 na výšku = 595 x 842) — svislé rozměry (výšky
 # řádků, velikosti písma apod.) kalibrované na referenční
-# africa_chord_chart.pdf (portrét), viz commit historie; na landscape se
-# mění jen šířka obsahu, ne tyhle. VÝŠKA stránky se (na rozdíl od šířky)
+# africa_chord_chart.pdf (portrét), viz commit historie. VÝŠKA stránky se (na rozdíl od šířky)
 # NEUKLÁDÁ jako konstanta — dokument je jedna souvislá stránka, jejíž
 # výška se dopočítá z obsahu (viz `_vyska_obsahu`, `vygeneruj_pdf`). ---
-SIRKA_STRANKY, _VYSKA_A4 = landscape(A4)
+SIRKA_STRANKY, _VYSKA_A4 = A4
 OKRAJ = 30
 SIRKA_GUTTERU = 70  # levý sloupec se sekcí
-POCET_TAKTU_NA_RADEK = 4  # cíl: 4 takty VÝCHOZÍHO taktu na řádek, vždy
+POCET_TAKTU_NA_RADEK = 4  # cíl: 4 takty VÝCHOZÍHO taktu na řádek
+POCET_TAKTU_PRI_DELENI = 2  # hustá píseň, viz `rozvrzeni`
+MIN_SCALE_PRO_4_TAKTY = 0.7  # pod tímhle scale se dělí na 2 takty
 VYSKA_HLAVICKY = 95  # od horního OKRAJE po y, kde začíná obsah (viz kresli_hlavicku)
 
 VYSKA_RADKU = 28  # výška řádku PŘI scale=1
@@ -258,17 +263,52 @@ def _sirka_doby(text, sirka_doby_zakladni, velikost_akordu):
     return max(sirka_doby_zakladni, potrebna)
 
 
-def _text_pod(text, dostupna_sirka, zakladni_velikost):
-    """(text, velikost) pro tab pod taktem: zmenší písmo, a když nestačí ani
-    nejmenší, ořízne s `…`. Šířku taktu NIKDY neovlivňuje."""
+def _text_pod(text, dostupna_sirka, zakladni_velikost, font=FONT_POPISEK):
+    """(text, velikost) do pevné šířky (tab pod taktem, text přes celý takt):
+    zmenší písmo, a když nestačí ani nejmenší, ořízne s `…`. Šířku taktu NIKDY
+    neovlivňuje."""
     velikost = _velikost_pro_text(
-        text, FONT_POPISEK, dostupna_sirka, zakladni_velikost, TECHNICKY_MIN_VELIKOST
+        text, font, dostupna_sirka, zakladni_velikost, TECHNICKY_MIN_VELIKOST
     )
-    if pdfmetrics.stringWidth(text, FONT_POPISEK, velikost) <= dostupna_sirka:
+    if pdfmetrics.stringWidth(text, font, velikost) <= dostupna_sirka:
         return text, velikost
-    while text and pdfmetrics.stringWidth(text + "…", FONT_POPISEK, velikost) > dostupna_sirka:
+    while text and pdfmetrics.stringWidth(text + "…", font, velikost) > dostupna_sirka:
         text = text[:-1]
     return text + "…", velikost
+
+
+def _doba_pres_takt(bunky):
+    """Index buňky, jejíž text smí zabrat celý takt (jediná neprázdná v taktu
+    a není to akord), jinak None."""
+    obsazene = [i for i, text in enumerate(bunky) if text]
+    if len(obsazene) != 1 or rozloz_bunku(bunky[obsazene[0]])["druh"] not in ("riff", "text"):
+        return None
+    return obsazene[0]
+
+
+def _flat_bunky_pro_mrizku(radek):
+    """Jako `_flat_bunky`, ale text přes celý takt je prázdný — do šířek pozic
+    nepřispívá."""
+    bunky = []
+    for t in radek["takty"]:
+        i = _doba_pres_takt(t["bunky"])
+        bunky.extend("" if j == i else text for j, text in enumerate(t["bunky"]))
+    return bunky
+
+
+def _kresli_text_pres_takt(c, text, stred_doby, levy, pravy, y_baseline, velikost):
+    """Text drží na středu své doby, jen se posune/zmenší tak, aby se vešel mezi
+    `levy` a `pravy` okraj taktu. Vrací (x_od, x_do) nakresleného textu."""
+    r = rozloz_bunku(text)
+    riff = r["druh"] == "riff"
+    font = FONT_AKORD if riff else FONT_NEAKORD
+    kreslit, velikost = _text_pod(r["text"], pravy - levy, velikost, font)
+    sirka = pdfmetrics.stringWidth(kreslit, font, velikost)
+    stred = min(max(stred_doby, levy + sirka / 2), pravy - sirka / 2)
+    c.setFont(font, velikost)
+    c.setFillColor(HexColor(barva_typu("jine")) if riff else BARVA_TELA_SEDA)
+    c.drawCentredString(stred, y_baseline, kreslit)
+    return stred - sirka / 2, stred + sirka / 2
 
 
 def _linky_pod(polozka):
@@ -330,7 +370,7 @@ def _sirky_pozic(radky, sirka_doby_zakladni, velikost_akordu):
     max_pozic = max((len(_flat_bunky(r)) for r in radky), default=0)
     sirky = [sirka_doby_zakladni] * max_pozic
     for radek in radky:
-        for p, text in enumerate(_flat_bunky(radek)):
+        for p, text in enumerate(_flat_bunky_pro_mrizku(radek)):
             sirky[p] = max(sirky[p], _sirka_doby(text, sirka_doby_zakladni, velikost_akordu))
     return sirky
 
@@ -382,7 +422,7 @@ def _rozsir_pro_tecky_konce(sirky_pozic, polozky_radek, velikost_akordu):
     for polozka in polozky_radek:
         radek = polozka["radek"]
         od_g, do_g = polozka["od_g"], polozka["do_g"]
-        bunky = _flat_bunky(radek)
+        bunky = _flat_bunky_pro_mrizku(radek)
         for rep in polozka["sekce"].get("repetice", []):
             if not od_g <= rep["do_taktu"] < do_g:
                 continue
@@ -408,7 +448,7 @@ def _rozsir_sirky_pro_znacky(sirky_pozic, mezery_vlevo, mezery_vpravo):
     return vysledek
 
 
-def _najdi_scale(polozky_radek, sirka_obsahu, dob_vychozi):
+def _najdi_scale(polozky_radek, sirka_obsahu, dob_vychozi, taktu_na_radek=POCET_TAKTU_NA_RADEK):
     """Iterativně najde největší `scale` (<=1), při kterém se nejširší
     řádek MEZI `polozky_radek` (počítaný přes sdílené šířky pozic, viz
     _sirky_pozic, ROZŠÍŘENÉ o rezervy pro značky repetice, viz
@@ -427,7 +467,7 @@ def _najdi_scale(polozky_radek, sirka_obsahu, dob_vychozi):
         return 1.0
 
     radky = [p["radek"] for p in polozky_radek]
-    zakladni_sirka_doby_pri_1 = sirka_obsahu / (POCET_TAKTU_NA_RADEK * dob_vychozi)
+    zakladni_sirka_doby_pri_1 = sirka_obsahu / (taktu_na_radek * dob_vychozi)
     scale = 1.0
     for _ in range(40):
         sirka_doby_zakladni = zakladni_sirka_doby_pri_1 * scale
@@ -539,6 +579,66 @@ def _vyska_obsahu(polozky, scale):
     return celkem
 
 
+def _rozdel_polozky(polozky, po_taktech):
+    """Každou položku "radek" rozseká po `po_taktech` taktech. Takty si nesou
+    svoje přepisy, `od_g`/`do_g` dál indexují takty sekce (repetice a volty se
+    tak ořežou stejně jako u ručně zalomeného řádku), linky tabu se rozdělí
+    spolu s takty."""
+    vysledek = []
+    for polozka in polozky:
+        if polozka["typ"] != "radek":
+            vysledek.append(polozka)
+            continue
+        takty = polozka["radek"]["takty"]
+        linky = normalizuj_pod(polozka["radek"].get("pod"))
+        ma_text = any(any(linka["takty"]) for linka in linky)
+        for od in range(0, len(takty), po_taktech):
+            radek = {"takty": takty[od : od + po_taktech]}
+            cast = [{**linka, "takty": linka["takty"][od : od + po_taktech]} for linka in linky]
+            # Část bez jediného čísla by nesla jen osamělá jména strun.
+            if any(any(linka["takty"]) for linka in cast) or (od == 0 and not ma_text and linky):
+                radek["pod"] = cast
+            od_g = polozka["od_g"] + od
+            vysledek.append(
+                {
+                    **polozka,
+                    "radek": radek,
+                    "je_prvni_v_sekci": polozka["je_prvni_v_sekci"] and od == 0,
+                    "je_posledni_v_sekci": polozka["je_posledni_v_sekci"]
+                    and od + po_taktech >= len(takty),
+                    "od_g": od_g,
+                    "do_g": od_g + len(radek["takty"]),
+                }
+            )
+    return vysledek
+
+
+def rozvrzeni(akordy):
+    """Jak se zápis vysází: `polozky`, `scale`, `taktu_na_radek` a
+    `scale_4_takty` (kolik by vyšlo bez dělení)."""
+    _zaregistruj_fonty()
+    dob = akordy["takt"]["dob"]
+    sirka_obsahu = SIRKA_STRANKY - 2 * OKRAJ - SIRKA_GUTTERU
+    polozky = _radky_s_metadaty(akordy["sekce"])
+
+    def scale_pro(polozky_dokumentu, taktu):
+        radky = [p for p in polozky_dokumentu if p["typ"] == "radek"]
+        return _najdi_scale(radky, sirka_obsahu, dob, taktu)
+
+    taktu = POCET_TAKTU_NA_RADEK
+    scale = scale_4_takty = scale_pro(polozky, taktu)
+    if scale_4_takty < MIN_SCALE_PRO_4_TAKTY:
+        taktu = POCET_TAKTU_PRI_DELENI
+        polozky = _rozdel_polozky(polozky, taktu)
+        scale = scale_pro(polozky, taktu)
+    return {
+        "polozky": polozky,
+        "scale": scale,
+        "scale_4_takty": scale_4_takty,
+        "taktu_na_radek": taktu,
+    }
+
+
 def vygeneruj_pdf(pisen, akordy):
     """`pisen` — instance Pisen (název, interpret). `akordy` — JSON prošlý
     přes AkordovyZapisSerializer (schéma 2 nebo 3). Vrací bytes hotového PDF."""
@@ -548,12 +648,12 @@ def vygeneruj_pdf(pisen, akordy):
     dob_vychozi = takt_vychozi["dob"]
     hodnota_vychozi = takt_vychozi["hodnota"]
     tempo = akordy.get("tempo")
-    vsechny_sekce = akordy["sekce"]
 
     sirka_obsahu = SIRKA_STRANKY - 2 * OKRAJ - SIRKA_GUTTERU
     x0 = OKRAJ + SIRKA_GUTTERU
 
-    polozky = _radky_s_metadaty(vsechny_sekce)
+    plan = rozvrzeni(akordy)
+    polozky, scale = plan["polozky"], plan["scale"]
 
     # Výška stránky je funkcí OBSAHU (žádné stránkování, viz modul
     # docstring) — musí se spočítat PŘED založením Canvasu (pagesize se u
@@ -561,15 +661,12 @@ def vygeneruj_pdf(pisen, akordy):
     # _najdi_scale) na výšku nijak nezávisí — počítá se tu jen proto, že
     # `_vyska_obsahu` ho potřebuje (větší scale = vyšší řádky).
     if not polozky:
-        scale = 1.0
         vyska_stranky = _VYSKA_A4
         polozky_radek = []
     else:
-        # Mřížka (scale i šířky pozic) je SPOLEČNÁ pro CELÝ dokument —
-        # počítá se tu JEDNOU. Položky typu "nadpis" (sekce bez řádků) do
-        # mřížky nepřispívají — nemají žádné buňky.
+        # Mřížka (scale i šířky pozic) je SPOLEČNÁ pro CELÝ dokument.
+        # Položky typu "nadpis" (sekce bez řádků) do mřížky nepřispívají.
         polozky_radek = [p for p in polozky if p["typ"] == "radek"]
-        scale = _najdi_scale(polozky_radek, sirka_obsahu, dob_vychozi)
         vyska_stranky = 2 * OKRAJ + VYSKA_HLAVICKY + _vyska_obsahu(polozky, scale)
 
     buffer = io.BytesIO()
@@ -610,7 +707,7 @@ def vygeneruj_pdf(pisen, akordy):
         return buffer.getvalue()
 
     radky_dokumentu = [p["radek"] for p in polozky_radek]
-    sirka_doby_zakladni = (sirka_obsahu / (POCET_TAKTU_NA_RADEK * dob_vychozi)) * scale
+    sirka_doby_zakladni = (sirka_obsahu / (plan["taktu_na_radek"] * dob_vychozi)) * scale
     velikost_akordu = max(VELIKOST_AKORDU * scale, TECHNICKY_MIN_VELIKOST)
     velikost_sekce = max(VELIKOST_SEKCE * scale, TECHNICKY_MIN_VELIKOST)
     velikost_repetice_n = max(VELIKOST_REPETICE_N * scale, TECHNICKY_MIN_VELIKOST)
@@ -711,6 +808,46 @@ def vygeneruj_pdf(pisen, akordy):
                     f"{efektivni['dob']}/{efektivni['hodnota']}",
                 )
 
+            # Text přes celý takt se kreslí jako první, ať se ví, které tečky
+            # by zakryl.
+            i_pres = _doba_pres_takt(bunky)
+            rozsah_textu = None
+            if i_pres is not None:
+                posledni = pozice + len(bunky) - 1
+                konci_repetice = any(
+                    od_g <= rep["do_taktu"] < do_g
+                    and _pozice_zacatku_taktu(radek, rep["do_taktu"] - od_g)
+                    + len(radek["takty"][rep["do_taktu"] - od_g]["bunky"])
+                    - 1
+                    == posledni
+                    for rep in sekce.get("repetice", [])
+                )
+                odstup = REZERVA_MEZI_AKORDY / 2
+                levy = x + mezery_vlevo.get(pozice, 0.0) + odstup
+                pravy = (
+                    x
+                    + sirka_taktu
+                    - mezery_vpravo.get(posledni, 0.0)
+                    - (ODSTUP_TEXTU_OD_KONCE_REPETICE if konci_repetice else odstup)
+                )
+                p_text = pozice + i_pres
+                stred_doby = (
+                    x
+                    + sum(sirky_dob[:i_pres])
+                    + mezery_vlevo.get(p_text, 0.0)
+                    + (sirky_dob[i_pres] - mezery_vlevo.get(p_text, 0.0) - mezery_vpravo.get(p_text, 0.0))
+                    / 2
+                )
+                rozsah_textu = _kresli_text_pres_takt(
+                    c,
+                    bunky[i_pres],
+                    stred_doby,
+                    levy,
+                    pravy,
+                    y_radku - chord_offset,
+                    velikost_akordu,
+                )
+
             x_doba = x
             for i_doba, (text, sirka_teto_doby) in enumerate(zip(bunky, sirky_dob)):
                 # Pozice s rezervou pro značku repetice (viz
@@ -724,12 +861,17 @@ def vygeneruj_pdf(pisen, akordy):
                 posun_vpravo = mezery_vpravo.get(p_abs, 0.0)
                 prirozena_sirka = sirka_teto_doby - posun_vlevo - posun_vpravo
                 x_stred = x_doba + posun_vlevo + prirozena_sirka / 2
-                if text:
+                zakryta = i_pres is not None and (
+                    i_doba > i_pres or rozsah_textu[0] - 3 < x_stred < rozsah_textu[1] + 3
+                )
+                if i_doba == i_pres:
+                    pass  # už nakresleno
+                elif text:
                     _kresli_bunku(
                         c, text, x_stred, y_radku - chord_offset, velikost_akordu, barva_akordu
                     )
-                else:
-                    # Tečka VŽDY — žádné potlačování (viz zadání bod 4).
+                elif not zakryta:
+                    # Tečka vždy, kromě taktu s textem přes celý takt.
                     # Díky rozšiřování dob (bod 5) do ní teď nemá jak
                     # zasáhnout přetékající akord odjinud.
                     c.setFillColor(BARVA_TELA_SEDA)

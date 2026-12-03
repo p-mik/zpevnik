@@ -3018,6 +3018,15 @@ class PregenerujAkordyPdfTests(TestCase):
         self.assertEqual(self.verze.soubor.name, nazev_pred)
         self.assertIn("nasucho", out.getvalue())
         self.assertIn("1 akordových verzí", out.getvalue())
+        self.assertIn("scale 1.000", out.getvalue())
+        self.assertNotIn("dělí se", out.getvalue())
+
+    def test_vypis_hlasi_deleni_na_dva_takty(self):
+        VerzePisne.objects.filter(pk=self.verze.pk).update(akordy=_husty_zapis())
+        for prepinac in ((), ("--provest",)):
+            out = StringIO()
+            call_command("pregeneruj_akordy_pdf", *prepinac, stdout=out)
+            self.assertIn("dělí se na 2 takty (se 4 takty 0.", out.getvalue())
 
     def test_provest_prepise_soubor_a_nechava_json(self):
         pred = self._obsah()
@@ -3197,7 +3206,7 @@ class TeckyKonceRepeticeTests(TestCase):
         _zaregistruj_fonty()
         sekce = {
             "nazev": "a",
-            "radky": [{"takty": [{"bunky": ["", "", "", text]}]}],
+            "radky": [{"takty": [{"bunky": ["A", "", "", text]}]}],
             "repetice": [{"od_taktu": 0, "do_taktu": 0, "krat": 2}] if repetice else [],
         }
         return _rozsir_pro_tecky_konce([44.0] * 4, _radky_s_metadaty([sekce]), 17.5)[3]
@@ -3212,3 +3221,134 @@ class TeckyKonceRepeticeTests(TestCase):
         self.assertEqual(self.sirka_posledni_doby("G"), 44.0)
         self.assertEqual(self.sirka_posledni_doby(""), 44.0)
         self.assertEqual(self.sirka_posledni_doby("=AAGA", repetice=False), 44.0)
+
+
+def _husty_zapis(taktu=4, **sekce_extra):
+    """Samé široké akordy — se 4 takty na řádek vyjde scale pod 0,7."""
+    takty = [{"bunky": ["G#m7", "C#m7", "D#m7", "F#m7"]} for _ in range(taktu)]
+    sekce = {"nazev": "A", "radky": [{"takty": takty}], "repetice": [], "volty": [], **sekce_extra}
+    return {"schema": 3, "takt": {"dob": 4, "hodnota": 4}, "sekce": [sekce]}
+
+
+class DeleniNaDvaTaktyTests(TestCase):
+    def radky(self, data):
+        from zpevnik.akordy_pdf import rozvrzeni
+
+        return [p for p in rozvrzeni(data)["polozky"] if p["typ"] == "radek"]
+
+    def test_deli_se_jen_pod_prahem(self):
+        from zpevnik.akordy_pdf import MIN_SCALE_PRO_4_TAKTY, rozvrzeni
+
+        husty = rozvrzeni(_husty_zapis())
+        self.assertLess(husty["scale_4_takty"], MIN_SCALE_PRO_4_TAKTY)
+        self.assertEqual(husty["taktu_na_radek"], 2)
+        self.assertGreater(husty["scale"], husty["scale_4_takty"])
+        ridky = _husty_zapis()
+        for takt in ridky["sekce"][0]["radky"][0]["takty"]:
+            takt["bunky"] = ["C", "", "", ""]
+        self.assertEqual(rozvrzeni(ridky)["taktu_na_radek"], 4)
+        self.assertEqual(len(self.radky(ridky)), 1)
+
+    def test_deli_se_cely_dokument_i_ridke_radky(self):
+        data = _husty_zapis()
+        ridka = {"takty": [{"bunky": ["C", "", "", ""]} for _ in range(4)]}
+        data["sekce"].append({"nazev": "B", "radky": [ridka], "repetice": [], "volty": []})
+        self.assertEqual([len(p["radek"]["takty"]) for p in self.radky(data)], [2, 2, 2, 2])
+
+    def test_lichy_pocet_metadata_a_prepis_taktu(self):
+        data = _husty_zapis(taktu=5)
+        data["sekce"][0]["radky"][0]["takty"][3] = {
+            "bunky": ["G#m7", "C#m7"],
+            "takt": {"dob": 2, "hodnota": 4},
+        }
+        radky = self.radky(data)
+        self.assertEqual([(p["od_g"], p["do_g"]) for p in radky], [(0, 2), (2, 4), (4, 5)])
+        self.assertEqual([p["je_prvni_v_sekci"] for p in radky], [True, False, False])
+        self.assertEqual([p["je_posledni_v_sekci"] for p in radky], [False, False, True])
+        self.assertEqual(radky[1]["radek"]["takty"][1]["takt"], {"dob": 2, "hodnota": 4})
+
+    def test_pod_se_deli_se_vsemi_linkami(self):
+        data = _husty_zapis(taktu=6)
+        data["sekce"][0]["radky"][0]["pod"] = [
+            {"struna": "e", "takty": ["1", "2", "3", "4", "", ""]},
+            {"struna": "A", "takty": ["5", "6", "7", "8", "", ""]},
+        ]
+        radky = [p["radek"] for p in self.radky(data)]
+        self.assertEqual([l["takty"] for l in radky[0]["pod"]], [["1", "2"], ["5", "6"]])
+        self.assertEqual([l["takty"] for l in radky[1]["pod"]], [["3", "4"], ["7", "8"]])
+        self.assertEqual([l["struna"] for l in radky[1]["pod"]], ["e", "A"])
+        self.assertNotIn("pod", radky[2])
+
+    def _kresby(self, data):
+        """Kolikrát a pro které úseky se kreslí repetice a volta."""
+        from unittest import mock
+
+        from zpevnik import akordy_pdf
+
+        with mock.patch.object(akordy_pdf, "_kresli_repetici") as repetice, mock.patch.object(
+            akordy_pdf, "_kresli_voltu"
+        ) as volta:
+            akordy_pdf.vygeneruj_pdf(Pisen(nazev="T"), data)
+        klice = ("od_v_radku", "do_v_radku", "kresli_zacatek", "kresli_konec")
+        return [
+            [tuple(call.kwargs[k] for k in klice) for call in m.call_args_list]
+            for m in (repetice, volta)
+        ]
+
+    def test_repetice_a_volta_pretnute_delenim(self):
+        data = _husty_zapis(
+            repetice=[{"od_taktu": 1, "do_taktu": 2, "krat": 2}],
+            volty=[{"cislo": 1, "od_taktu": 1, "do_taktu": 2}],
+        )
+        repetice, volty = self._kresby(data)
+        ocekavane = [(1, 1, True, False), (0, 0, False, True)]
+        self.assertEqual(repetice, ocekavane)
+        self.assertEqual(volty, ocekavane)
+
+    def test_stranka_je_na_vysku(self):
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        pdf = vygeneruj_pdf(Pisen(nazev="T"), _husty_zapis())
+        sirka = float(re.search(rb"/MediaBox \[ 0 0 ([\d.]+) ", pdf).group(1))
+        self.assertAlmostEqual(sirka, 595.28, places=1)
+
+
+class TextPresCelyTaktTests(TestCase):
+    def sirky(self, bunky):
+        from zpevnik.akordy_pdf import _sirky_pozic, _zaregistruj_fonty
+
+        _zaregistruj_fonty()
+        return _sirky_pozic([{"takty": [{"bunky": bunky}]}], 30.0, 17.5)
+
+    def test_samotny_text_mrizku_nerozsiri(self):
+        for text in ("=AAGA E . .", '"jen kytara a zpěv"', "9 10 7 9"):
+            with self.subTest(text):
+                self.assertEqual(self.sirky([text, "", "", ""]), self.sirky(["", "", "", ""]))
+
+    def test_akord_a_text_vedle_akordu_jako_driv(self):
+        self.assertGreater(self.sirky(["G#m7/D#m7", "", "", ""])[0], 30.0)
+        self.assertGreater(self.sirky(["=AAGA E . .", "G", "", ""])[0], 30.0)
+
+    def tecky(self, bunky):
+        from unittest import mock
+
+        from reportlab.pdfgen.canvas import Canvas
+
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        data = {
+            "schema": 3,
+            "takt": {"dob": 4, "hodnota": 4},
+            "sekce": [
+                {"nazev": "", "radky": [{"takty": [{"bunky": bunky}]}], "repetice": [], "volty": []}
+            ],
+        }
+        with mock.patch.object(Canvas, "circle", autospec=True) as kruh:
+            vygeneruj_pdf(Pisen(nazev="T"), data)
+        return kruh.call_count
+
+    def test_tecky_za_textem_se_nekresli(self):
+        self.assertEqual(self.tecky(["757", "", "", ""]), 0)
+        self.assertEqual(self.tecky(["", "", "757", ""]), 2)
+        self.assertEqual(self.tecky(["G", "", "", ""]), 3)
+        self.assertEqual(self.tecky(["757", "G", "", ""]), 2)
