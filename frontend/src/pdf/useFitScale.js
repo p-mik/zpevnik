@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { vyberFit } from './stageScroll'
 
 // Spočítá render-scale, kterým se stránka vejde do kontejneru — 'width'
-// (běžná čtečka, svisle se scrolluje) nebo 'contain' (stage mode, celá
-// stránka musí být vidět naráz, žádný scroll). Reaguje na resize/otočení
+// (běžná čtečka, svisle se scrolluje), 'contain' (celá stránka naráz) nebo
+// 'stage' ('contain', jen vysoká stránka na šířku se scrollem, viz vyberFit). Reaguje na resize/otočení
 // tabletu přes ResizeObserver.
 export function useFitScale(pdfDoc, containerRef, fitMode = 'width') {
   const [scale, setScale] = useState(null)
@@ -36,8 +37,12 @@ export function useFitScale(pdfDoc, containerRef, fitMode = 'width') {
       const availableWidth = el.clientWidth - paddingX
       const availableHeight = el.clientHeight - paddingY
       if (!availableWidth) return
+      const fit =
+        fitMode === 'stage'
+          ? vyberFit(naturalWidth, naturalHeight, availableWidth, availableHeight)
+          : fitMode
       const next =
-        fitMode === 'contain'
+        fit === 'contain'
           ? Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight)
           : availableWidth / naturalWidth
       if (!cancelled && next > 0) setScale(next)

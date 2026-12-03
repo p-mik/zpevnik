@@ -5,6 +5,7 @@ import { usePageRenderCache } from './usePageRenderCache'
 import { useFitScale } from './useFitScale'
 import { usePagingKeys } from './usePagingKeys'
 import { useWakeLock } from './useWakeLock'
+import { jeNizObsah, jeTap, krokScrollu } from './stageScroll'
 import { exitDocumentFullscreen } from './fullscreen'
 import PdfPageCanvas from './PdfPageCanvas'
 import SongQuickPicker from './SongQuickPicker'
@@ -43,9 +44,11 @@ export default function StageView({
   const [pickerOpen, setPickerOpen] = useState(false)
   const hideTimerRef = useRef(null)
   const swallowTapsUntilRef = useRef(0)
+  const tapStartRef = useRef(null)
+  const [nizObsah, setNizObsah] = useState(false)
 
   const { pdfDoc, loading, error } = usePdfDocument(unavailableMessage ? null : pdfPath)
-  const scale = useFitScale(pdfDoc, containerRef, 'contain')
+  const scale = useFitScale(pdfDoc, containerRef, 'stage')
   const { getPageCanvas, peek, prefetch } = usePageRenderCache(pdfDoc, scale)
   const numPages = pdfDoc?.numPages ?? 0
 
@@ -54,6 +57,31 @@ export default function StageView({
   useEffect(() => {
     setPage(1)
   }, [pdfPath])
+
+  // Nová píseň / stránka začíná nahoře.
+  useEffect(() => {
+    if (containerRef.current) containerRef.current.scrollTop = 0
+  }, [pdfPath, page])
+
+  // Přechod dole, dokud je pod viditelnou částí co ukázat. Canvas se vkládá
+  // do DOM mimo React (PdfPageCanvas), proto MutationObserver.
+  const prepocitejNizObsah = useCallback(() => {
+    const el = containerRef.current
+    if (el) setNizObsah(jeNizObsah(el))
+  }, [])
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return undefined
+    const zmeny = new MutationObserver(prepocitejNizObsah)
+    zmeny.observe(el, { childList: true, subtree: true, attributes: true })
+    const velikost = new ResizeObserver(prepocitejNizObsah)
+    velikost.observe(el)
+    prepocitejNizObsah()
+    return () => {
+      zmeny.disconnect()
+      velikost.disconnect()
+    }
+  }, [prepocitejNizObsah, unavailableMessage])
 
   useEffect(() => {
     if (!pdfDoc) return
@@ -121,10 +149,34 @@ export default function StageView({
     else if (nextSongHref) navigate(nextSongHref)
   }, [page, numPages, nextSongHref, navigate])
 
-  usePagingKeys({ onPrev: goPrev, onNext: goNext, enabled: Boolean(pdfDoc) && !unavailableMessage })
+  // Pedál / PageDown: napřed posun po stránce, otočení až na jejím kraji.
+  const posun = useCallback(
+    (smer, otoc) => {
+      const el = containerRef.current
+      const cil = el ? krokScrollu(smer, el) : null
+      if (cil == null) otoc()
+      else el.scrollTo({ top: cil, behavior: 'smooth' })
+    },
+    [],
+  )
+  const goUp = useCallback(() => posun(-1, goPrev), [posun, goPrev])
+  const goDown = useCallback(() => posun(1, goNext), [posun, goNext])
+
+  usePagingKeys({
+    onPrev: goPrev,
+    onNext: goNext,
+    onUp: goUp,
+    onDown: goDown,
+    enabled: Boolean(pdfDoc) && !unavailableMessage,
+  })
+
+  function bodDotyku(e) {
+    return { x: e.clientX, y: e.clientY, scrollTop: e.currentTarget.scrollTop }
+  }
 
   function handleTap(e) {
     if (performance.now() < swallowTapsUntilRef.current) return
+    if (!jeTap(tapStartRef.current, bodDotyku(e))) return
     const rect = e.currentTarget.getBoundingClientRect()
     const ratio = (e.clientX - rect.left) / rect.width
     if (ratio < 0.35) goPrev()
@@ -148,7 +200,15 @@ export default function StageView({
 
   return (
     <div className="stage-root">
-      <div className="stage-tapzone" onClick={handleTap} ref={containerRef}>
+      <div
+        className="stage-tapzone"
+        onPointerDown={(e) => {
+          tapStartRef.current = bodDotyku(e)
+        }}
+        onClick={handleTap}
+        onScroll={prepocitejNizObsah}
+        ref={containerRef}
+      >
         {loading && !pdfDoc && <span className="stage-loading">Načítám noty…</span>}
         {error && !pdfDoc && (
           <div className="stage-error">
@@ -167,6 +227,8 @@ export default function StageView({
           />
         )}
       </div>
+
+      {nizObsah && <div className="stage-vice" aria-hidden="true" />}
 
       <div className={`stage-overlay${overlayVisible ? ' stage-overlay-visible' : ''}`}>
         <div className="stage-overlay-top">

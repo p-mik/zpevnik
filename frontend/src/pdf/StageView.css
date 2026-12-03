@@ -21,11 +21,41 @@
 .stage-tapzone {
   position: absolute;
   inset: 0;
+  /* Vysoká stránka se svisle scrolluje. Centrování dělá `margin: auto` na
+     potomkovi — `align-items: center` by přetékající obsah uřízl nahoře. */
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   cursor: pointer;
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+/* Bez posuvníku: na PC by po vykreslení ubral šířku a stránka by se
+   renderovala podruhé. Že je kam scrollovat, ukazuje .stage-vice. */
+.stage-tapzone {
+  scrollbar-width: none;
+}
+.stage-tapzone::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-tapzone > * {
+  flex-shrink: 0;
+  margin: auto;
+}
+
+/* "Pod tím ještě něco je" — jen přechod, žádný text. */
+.stage-vice {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(56px + var(--safe-bottom));
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.75));
+  pointer-events: none;
 }
 
 .stage-tapzone .pdf-page-wrap {

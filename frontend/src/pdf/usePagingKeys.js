@@ -1,7 +1,16 @@
 import { useEffect } from 'react'
 
-const PREV_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'PageUp'])
-const NEXT_KEYS = new Set(['ArrowRight', 'ArrowDown', 'PageDown', ' '])
+const AKCE_KLAVES = {
+  ArrowLeft: 'predchozi',
+  ArrowRight: 'dalsi',
+  ArrowUp: 'nahoru',
+  PageUp: 'nahoru',
+  ArrowDown: 'dolu',
+  PageDown: 'dolu',
+  ' ': 'dolu',
+}
+
+export const akceKlavesy = (key) => AKCE_KLAVES[key] ?? null
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
 export function isTypingTarget(target) {
@@ -12,7 +21,9 @@ export function isTypingTarget(target) {
 // Šipky/PageUp/PageDown/mezerník. Nejsou to jen desktop zkratky — Bluetooth
 // footswitch pedály se systému hlásí jako klávesnice, takže tohle je zároveň
 // příprava na pedál (viz zadání fáze 1d).
-export function usePagingKeys({ onPrev, onNext, enabled = true }) {
+// `onUp`/`onDown` (stage mode: scroll po vysoké stránce) jsou nepovinné —
+// bez nich svislé klávesy listují jako vodorovné.
+export function usePagingKeys({ onPrev, onNext, onUp = onPrev, onDown = onNext, enabled = true }) {
   useEffect(() => {
     if (!enabled) return
 
@@ -21,16 +32,14 @@ export function usePagingKeys({ onPrev, onNext, enabled = true }) {
       // Když se píše (hledání v rychlém výběru písně), mezerník a šipky
       // patří poli, ne listování — jinak by nešlo napsat ani mezeru.
       if (isTypingTarget(e.target)) return
-      if (PREV_KEYS.has(e.key)) {
-        e.preventDefault()
-        onPrev()
-      } else if (NEXT_KEYS.has(e.key)) {
-        e.preventDefault()
-        onNext()
-      }
+      const akce = akceKlavesy(e.key)
+      if (!akce) return
+      e.preventDefault()
+      const obsluha = { predchozi: onPrev, dalsi: onNext, nahoru: onUp, dolu: onDown }
+      obsluha[akce]()
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onPrev, onNext, enabled])
+  }, [onPrev, onNext, onUp, onDown, enabled])
 }

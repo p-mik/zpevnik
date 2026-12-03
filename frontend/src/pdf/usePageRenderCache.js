@@ -1,12 +1,19 @@
 import { useCallback, useRef } from 'react'
 
+// iPad Safari neukáže canvas nad cca 16,7 Mpx — vysoká stránka na šířku
+// displeje by ho při DPR 2 přerostla, tak se v tom případě sníží rozlišení.
+const MAX_PIXELU_CANVASU = 16_000_000
+
 // Renderuje stránku do vlastního (offscreen) canvasu. Kreslí se ve
 // `devicePixelRatio`, aby to bylo ostré na retina tabletech — CSS velikost
 // canvasu je `viewport` v CSS px, skutečné pixely jsou vynásobené DPR.
 async function renderPageToCanvas(pdfDoc, pageNumber, scale) {
   const page = await pdfDoc.getPage(pageNumber)
   const viewport = page.getViewport({ scale })
-  const outputScale = window.devicePixelRatio || 1
+  const outputScale = Math.min(
+    window.devicePixelRatio || 1,
+    Math.sqrt(MAX_PIXELU_CANVASU / (viewport.width * viewport.height)),
+  )
 
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(viewport.width * outputScale)
