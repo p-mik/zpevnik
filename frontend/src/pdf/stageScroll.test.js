@@ -3,15 +3,15 @@ import { jeNizObsah, jeTap, krokScrollu, vyberFit } from './stageScroll'
 import { akceKlavesy } from './usePagingKeys'
 
 describe('vyberFit', () => {
-  test('vysoká akordová stránka na iPadu na výšku se fituje na šířku', () => {
-    expect(vyberFit(595, 1783, 820, 1180)).toBe('width')
+  test('stránka vyšší než A4 se fituje na šířku', () => {
+    expect(vyberFit(595, 1783)).toBe('width')
+    expect(vyberFit(595, 900)).toBe('width')
   })
-  test('běžná A4 zůstává celá, i po odečtení bezpečných zón', () => {
-    expect(vyberFit(595, 842, 820, 1180)).toBe('contain')
-    expect(vyberFit(595, 842, 820, 1136)).toBe('contain')
-  })
-  test('stránka nižší než plocha zůstává celá', () => {
-    expect(vyberFit(595, 552, 820, 1180)).toBe('contain')
+  test('A4 a nižší zůstává celá, na jakémkoli displeji', () => {
+    expect(vyberFit(595.28, 841.89)).toBe('contain')
+    expect(vyberFit(612, 792)).toBe('contain')
+    expect(vyberFit(595, 622)).toBe('contain')
+    expect(vyberFit(842, 595)).toBe('contain')
   })
 })
 

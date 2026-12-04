@@ -1,17 +1,14 @@
 // Čistá logika stage módu pro vysoké stránky (viz StageView).
 
-// O kolik musí být stránka vyšší (v poměru stran) než plocha, aby se místo
-// 'contain' fitovala na šířku. Rezerva drží běžnou A4 na iPadu na výšku v
-// 'contain' i po odečtení bezpečných zón.
-export const TOLERANCE_POMERU = 1.05
+// Na šířku se fitují jen stránky vyšší než A4 (výška/šířka A4 je 1,41).
+// A4 a nižší zůstávají celé ('contain') na jakémkoli displeji.
+export const POMER_VYSOKE_STRANKY = 1.5
 export const PODIL_KROKU = 0.85
 export const PRAH_TAHU = 10 // px — delší pohyb prstu už není tap
 const REZERVA_KONCE = 2 // px — zaokrouhlení canvasu
 
-export function vyberFit(sirkaStranky, vyskaStranky, sirkaPlochy, vyskaPlochy) {
-  const stranka = vyskaStranky / sirkaStranky
-  const plocha = vyskaPlochy / sirkaPlochy
-  return stranka > plocha * TOLERANCE_POMERU ? 'width' : 'contain'
+export function vyberFit(sirkaStranky, vyskaStranky) {
+  return vyskaStranky / sirkaStranky > POMER_VYSOKE_STRANKY ? 'width' : 'contain'
 }
 
 export function jeNizObsah({ scrollTop, clientHeight, scrollHeight }) {
