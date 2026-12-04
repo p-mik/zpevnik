@@ -96,7 +96,8 @@ class PolozkaSetlistuInline(admin.TabularInline):
 
 @admin.register(Setlist)
 class SetlistAdmin(admin.ModelAdmin):
-    list_display = ["nazev", "vytvoreno"]
+    list_display = ["nazev", "zpevnik", "datum", "vytvoreno"]
+    list_filter = ["zpevnik"]
     search_fields = ["nazev"]
     inlines = [PolozkaSetlistuInline]
 

@@ -1,4 +1,5 @@
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.urls import reverse
 from rest_framework import serializers
 
@@ -506,37 +507,97 @@ class ZpevnikSerializer(serializers.ModelSerializer):
 
 
 class PolozkaSetlistuSerializer(serializers.ModelSerializer):
+    """Položka setlistu. Zapisuje se jen `pisen` (pořadí určuje pozice v
+    poslaném seznamu); kód, název a štítky jsou ke čtení a platí pro
+    zpěvník setlistu — stejný tvar jako v seznamu písní zpěvníku."""
+
+    kod = serializers.SerializerMethodField()
+    nazev = serializers.CharField(source="pisen.nazev", read_only=True)
+    interpret = serializers.CharField(source="pisen.interpret", read_only=True)
+    ma_akordy = serializers.SerializerMethodField()
+    ma_pdf = serializers.SerializerMethodField()
+
     class Meta:
         model = PolozkaSetlistu
-        fields = ["id", "pisen", "poradi"]
+        fields = ["id", "pisen", "poradi", "kod", "nazev", "interpret", "ma_akordy", "ma_pdf"]
+        read_only_fields = ["poradi"]
+
+    def get_kod(self, obj):
+        # `.all()` bez filtru kvůli prefetchi. None = píseň už ve zpěvníku není.
+        zpevnik_id = obj.setlist.zpevnik_id
+        return next(
+            (z.kod for z in obj.pisen.polozky_zpevniku.all() if z.zpevnik_id == zpevnik_id),
+            None,
+        )
+
+    def _citelne_verze(self, obj):
+        user = getattr(self.context.get("request"), "user", None)
+        return [v for v in obj.pisen.verze.all() if v.soubor and smi_cist_verzi(user, v)]
+
+    def get_ma_akordy(self, obj):
+        return any(v.zdroj == VerzePisne.ZDROJ_AKORDY for v in self._citelne_verze(obj))
+
+    def get_ma_pdf(self, obj):
+        return any(v.zdroj != VerzePisne.ZDROJ_AKORDY for v in self._citelne_verze(obj))
 
 
 class SetlistSerializer(serializers.ModelSerializer):
-    polozky = PolozkaSetlistuSerializer(many=True)
+    polozky = PolozkaSetlistuSerializer(many=True, required=False)
 
     class Meta:
         model = Setlist
-        fields = ["id", "nazev", "vytvoreno", "polozky"]
+        fields = ["id", "nazev", "zpevnik", "datum", "vytvoreno", "polozky"]
         read_only_fields = ["vytvoreno"]
 
+    def validate(self, attrs):
+        if self.instance is None:
+            zpevnik = attrs.get("zpevnik")
+            if zpevnik is None:
+                raise serializers.ValidationError({"zpevnik": "Setlist musí patřit do zpěvníku."})
+        else:
+            zpevnik = self.instance.zpevnik
+            if "zpevnik" in attrs and attrs["zpevnik"] != zpevnik:
+                raise serializers.ValidationError(
+                    {"zpevnik": "Zpěvník existujícího setlistu nejde změnit."}
+                )
+
+        polozky = attrs.get("polozky")
+        if polozky and zpevnik is not None:
+            ve_zpevniku = set(zpevnik.polozky.values_list("pisen_id", flat=True))
+            cizi = {p["pisen"].pk: p["pisen"].nazev for p in polozky if p["pisen"].pk not in ve_zpevniku}
+            if cizi:
+                nazvy = ", ".join(f"„{n}“" for n in cizi.values())
+                raise serializers.ValidationError(
+                    {"polozky": f"Ve zpěvníku „{zpevnik.nazev}“ chybí: {nazvy}."}
+                )
+        return attrs
+
+    @transaction.atomic
     def create(self, validated_data):
         polozky_data = validated_data.pop("polozky", [])
         setlist = Setlist.objects.create(**validated_data)
         self._sync_polozky(setlist, polozky_data)
         return setlist
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         polozky_data = validated_data.pop("polozky", None)
         instance.nazev = validated_data.get("nazev", instance.nazev)
+        instance.datum = validated_data.get("datum", instance.datum)
         instance.save()
         if polozky_data is not None:
             instance.polozky.all().delete()
             self._sync_polozky(instance, polozky_data)
+        # Prefetch z view drží staré položky — odpověď musí ukázat nové.
+        instance._prefetched_objects_cache = {}
         return instance
 
     def _sync_polozky(self, setlist, polozky_data):
         PolozkaSetlistu.objects.bulk_create(
-            [PolozkaSetlistu(setlist=setlist, **polozka) for polozka in polozky_data]
+            [
+                PolozkaSetlistu(setlist=setlist, pisen=polozka["pisen"], poradi=poradi)
+                for poradi, polozka in enumerate(polozky_data)
+            ]
         )
 
 

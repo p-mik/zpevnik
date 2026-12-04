@@ -386,7 +386,12 @@ class ZpevnikViewSet(viewsets.ModelViewSet):
             {
                 "pisni_zmizi": pocet_vyhradnich,
                 "pisni_zustane": zpevnik.polozky.count() - pocet_vyhradnich,
-                "setlisty": Setlist.objects.filter(pisne__in=vyhradni).distinct().count(),
+                # Setlisty TOHOTO zpěvníku zmizí celé; z cizích jen položky.
+                "setlisty_zpevniku": zpevnik.setlisty.count(),
+                "setlisty": Setlist.objects.filter(pisne__in=vyhradni)
+                .exclude(zpevnik=zpevnik)
+                .distinct()
+                .count(),
             }
         )
 
@@ -465,13 +470,24 @@ class SetlistViewSet(viewsets.ModelViewSet):
 
     serializer_class = SetlistSerializer
     permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["zpevnik"]
 
     def get_queryset(self):
-        return Setlist.objects.prefetch_related("polozky", "polozky__pisen")
+        return Setlist.objects.prefetch_related(
+            "polozky__setlist",
+            "polozky__pisen__verze",
+            "polozky__pisen__polozky_zpevniku",
+        )
 
 
-class PolozkaSetlistuViewSet(viewsets.ModelViewSet):
-    queryset = PolozkaSetlistu.objects.select_related("setlist", "pisen")
+class PolozkaSetlistuViewSet(viewsets.ReadOnlyModelViewSet):
+    """Jen čtení — zápis jde celým seznamem přes SetlistViewSet, který hlídá,
+    že píseň patří do zpěvníku setlistu."""
+
+    queryset = PolozkaSetlistu.objects.select_related("setlist", "pisen").prefetch_related(
+        "pisen__verze", "pisen__polozky_zpevniku"
+    )
     serializer_class = PolozkaSetlistuSerializer
     permission_classes = [permissions.IsAuthenticated]
 

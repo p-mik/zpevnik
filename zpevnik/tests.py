@@ -3565,3 +3565,110 @@ class RucniDeleniTests(TestCase):
         for hodnota in (0, 1, 3, 8, "x", True):
             s = AkordovyZapisSerializer(data={**_husty_zapis(), "pdf_taktu_na_radek": hodnota})
             self.assertFalse(s.is_valid(), hodnota)
+
+
+class SetlistApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.clen = User.objects.create_user("clen_setlist", password="heslo123")
+        self.client.force_authenticate(self.clen)
+        self.zpevnik = Zpevnik.objects.create(nazev="Kapela")
+        self.jiny = Zpevnik.objects.create(nazev="Druhá kapela")
+        self.a = Pisen.objects.create(nazev="Á", interpret="X")
+        self.b = Pisen.objects.create(nazev="Bé")
+        self.cizi = Pisen.objects.create(nazev="Cizí")
+        PolozkaZpevniku.objects.create(zpevnik=self.zpevnik, pisen=self.a, kod=201)
+        PolozkaZpevniku.objects.create(zpevnik=self.zpevnik, pisen=self.b, kod=215)
+        PolozkaZpevniku.objects.create(zpevnik=self.jiny, pisen=self.a, kod=7)
+
+    def _vytvor(self, **data):
+        data.setdefault("nazev", "Zkouška")
+        data.setdefault("zpevnik", self.zpevnik.id)
+        return self.client.post("/api/setlisty/", data, format="json")
+
+    def test_poradi_podle_seznamu_a_duplicita_povolena(self):
+        r = self._vytvor(
+            polozky=[{"pisen": self.b.id}, {"pisen": self.a.id}, {"pisen": self.b.id, "poradi": 0}]
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        polozky = r.data["polozky"]
+        self.assertEqual([p["pisen"] for p in polozky], [self.b.id, self.a.id, self.b.id])
+        self.assertEqual([p["poradi"] for p in polozky], [0, 1, 2])
+        self.assertEqual([p["kod"] for p in polozky], [215, 201, 215])
+        self.assertEqual(polozky[1]["nazev"], "Á")
+        self.assertEqual(polozky[1]["interpret"], "X")
+        self.assertFalse(polozky[1]["ma_akordy"])
+        self.assertFalse(polozky[1]["ma_pdf"])
+
+        r = self.client.patch(
+            f"/api/setlisty/{r.data['id']}/",
+            {"polozky": [{"pisen": self.a.id}, {"pisen": self.b.id}]},
+            format="json",
+        )
+        self.assertEqual([p["pisen"] for p in r.data["polozky"]], [self.a.id, self.b.id])
+        self.assertEqual(r.data["nazev"], "Zkouška")
+
+    def test_zpevnik_je_povinny_a_nemenny(self):
+        r = self.client.post("/api/setlisty/", {"nazev": "Bez"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("zpevnik", r.data)
+        self.assertEqual(self._vytvor(zpevnik=None).status_code, 400)
+
+        sid = self._vytvor().data["id"]
+        r = self.client.patch(f"/api/setlisty/{sid}/", {"zpevnik": self.jiny.id}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(
+            f"/api/setlisty/{sid}/",
+            {"zpevnik": self.zpevnik.id, "datum": "2026-12-13"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["datum"], "2026-12-13")
+
+    def test_cizi_pisen_je_400_a_nic_nezmeni(self):
+        r = self._vytvor(polozky=[{"pisen": self.cizi.id}])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Cizí", str(r.data["polozky"]))
+        self.assertEqual(Setlist.objects.count(), 0)
+
+        sid = self._vytvor(polozky=[{"pisen": self.a.id}]).data["id"]
+        r = self.client.patch(
+            f"/api/setlisty/{sid}/", {"polozky": [{"pisen": self.cizi.id}]}, format="json"
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(PolozkaSetlistu.objects.get(setlist_id=sid).pisen_id, self.a.id)
+
+    def test_filtr_a_razeni(self):
+        self._vytvor(nazev="bez data")
+        self._vytvor(nazev="stary", datum="2026-01-01")
+        self._vytvor(nazev="novy", datum="2026-12-01")
+        self._vytvor(nazev="jinde", zpevnik=self.jiny.id)
+        r = self.client.get(f"/api/setlisty/?zpevnik={self.zpevnik.id}")
+        self.assertEqual([s["nazev"] for s in r.data["results"]], ["novy", "stary", "bez data"])
+
+    def test_clen_smi_smazat_a_neprihlaseny_nic(self):
+        sid = self._vytvor().data["id"]
+        anonym = APIClient()
+        url = f"/api/setlisty/{sid}/"
+        self.assertEqual(anonym.get(url).status_code, 403)
+        self.assertEqual(anonym.post("/api/setlisty/", {}, format="json").status_code, 403)
+        self.assertEqual(anonym.patch(url, {"nazev": "x"}, format="json").status_code, 403)
+        self.assertEqual(anonym.delete(url).status_code, 403)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_polozky_nejdou_zapsat_mimo_setlist(self):
+        self._vytvor(polozky=[{"pisen": self.a.id}])
+        pk = PolozkaSetlistu.objects.get().pk
+        r = self.client.patch(
+            f"/api/polozky-setlistu/{pk}/", {"pisen": self.cizi.id}, format="json"
+        )
+        self.assertEqual(r.status_code, 405)
+
+    def test_nahled_smazani_zpevniku_pocita_jeho_setlisty(self):
+        self._vytvor(polozky=[{"pisen": self.b.id}])
+        self.client.force_authenticate(
+            User.objects.create_user("admin_setlist", password="heslo123", is_staff=True)
+        )
+        r = self.client.get(f"/api/zpevniky/{self.zpevnik.id}/smazat-nahled/")
+        self.assertEqual(r.data["setlisty_zpevniku"], 1)
+        self.assertEqual(r.data["setlisty"], 0)

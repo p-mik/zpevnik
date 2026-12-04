@@ -282,6 +282,12 @@ class Setlist(models.Model):
     """Trvalé pojmenované pořadí písní, nezávislé na session."""
 
     nazev = models.CharField(max_length=255)
+    # Setlist žije vždy pod jedním zpěvníkem. NULL jen kvůli záznamům z doby
+    # před tímhle polem — v appce se neukazují, API nový bez zpěvníku nepustí.
+    zpevnik = models.ForeignKey(
+        Zpevnik, on_delete=models.CASCADE, related_name="setlisty", null=True
+    )
+    datum = models.DateField(null=True, blank=True)
     pisne = models.ManyToManyField(
         Pisen, through="PolozkaSetlistu", related_name="setlisty"
     )
@@ -290,7 +296,7 @@ class Setlist(models.Model):
     class Meta:
         verbose_name = "Setlist"
         verbose_name_plural = "Setlisty"
-        ordering = ["-vytvoreno"]
+        ordering = [models.F("datum").desc(nulls_last=True), "-vytvoreno"]
 
     def __str__(self):
         return self.nazev
