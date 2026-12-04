@@ -1,8 +1,8 @@
 import { PREDVOLBY_ZNACEK, STYLY, VELIKOSTI, VYCHOZI_VELIKOST } from './anotaceModel'
 import './AnnotationToolbar.css'
 
-// Lišta režimu úprav. Vlevo co se dá dělat, vpravo uložení — výslovné, se
-// stavem „neuloženo", ne autosave při každém písmenu.
+// Nástroje režimu úprav. Vlevo co se dá dělat, vpravo stav „neuloženo" —
+// ukládá se výslovně tlačítkem Hotovo v liště nad tím, ne autosave.
 //
 // Typ poznámky je vidět a přepínatelný VŽDY, i bez vybraného pole — funguje
 // jako nástroj v kreslicím programu: zvolí se jednou a dvojklik do not pak
@@ -16,8 +16,6 @@ export default function AnnotationToolbar({
   onVelikost,
   onText,
   onSmazat,
-  onKonec,
-  onUlozit,
   zmeneno,
   ukladam,
   chyba,
@@ -93,17 +91,6 @@ export default function AnnotationToolbar({
         <span className={`anotace-stav${zmeneno ? ' anotace-stav-zmeneno' : ''}`}>
           {ukladam ? 'Ukládám…' : zmeneno ? 'Neuloženo' : 'Uloženo'}
         </span>
-        <button
-          type="button"
-          className="btn btn-primary anotace-ulozit"
-          onClick={onUlozit}
-          disabled={ukladam || !zmeneno}
-        >
-          Uložit
-        </button>
-        <button type="button" className="btn btn-secondary anotace-konec" onClick={onKonec}>
-          Hotovo
-        </button>
       </div>
     </div>
   )

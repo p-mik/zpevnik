@@ -84,7 +84,12 @@ export function useAnotace(verzeId) {
     }
   }, [verzeId, objekty])
 
-  return { objekty, nacitam, ukladam, chyba, zmeneno, pridej, zmen, smaz, uloz }
+  // „Zrušit“ v režimu úprav — zpátky na poslední uložený stav.
+  const zahod = useCallback(() => {
+    setObjekty(JSON.parse(ulozeno))
+  }, [ulozeno])
+
+  return { objekty, nacitam, ukladam, chyba, zmeneno, pridej, zmen, smaz, uloz, zahod }
 }
 
 // Nedopsané poznámky se ztrácejí špatně — zvlášť když se appka na pódiu

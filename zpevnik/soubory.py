@@ -38,14 +38,16 @@ def smi_cist_verzi(user, verze):
     return True
 
 
-def _hlavicka_disposition(nazev_k_zobrazeni):
-    """`inline` — čtečka má PDF zobrazit, ne nabídnout ke stažení."""
+def _hlavicka_disposition(nazev_k_zobrazeni, stahnout=False):
+    """`inline` — čtečka má PDF zobrazit; `attachment` jen na výslovné
+    `?stahnout=1` (Export ve čtečce)."""
     bezpecny = nazev_k_zobrazeni or "noty.pdf"
     # filename* kvůli diakritice v názvech písní (RFC 5987).
-    return f"inline; filename*=UTF-8''{quote(bezpecny)}"
+    typ = "attachment" if stahnout else "inline"
+    return f"{typ}; filename*=UTF-8''{quote(bezpecny)}"
 
 
-def odpoved_se_souborem(verze):
+def odpoved_se_souborem(verze, stahnout=False):
     """Odpověď, která nechá soubor poslat nginx.
 
     Cesta v X-Accel-Redirect se skládá **výhradně z hodnoty v databázi**
@@ -73,7 +75,7 @@ def odpoved_se_souborem(verze):
         raise Http404("Neplatná cesta k souboru.")
 
     disposition = _hlavicka_disposition(
-        verze.puvodni_nazev_souboru or os.path.basename(nazev)
+        verze.puvodni_nazev_souboru or os.path.basename(nazev), stahnout
     )
 
     if settings.X_ACCEL_REDIRECT:

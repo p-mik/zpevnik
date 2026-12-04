@@ -10,6 +10,7 @@ import StageView from '../pdf/StageView'
 import AnnotationLayer from '../pdf/AnnotationLayer'
 import ZpevnikVolba from '../pdf/ZpevnikVolba'
 import LoadingState from '../components/LoadingState'
+import { cestaCtecky } from '../utils/navigace'
 import '../pdf/StageView.css'
 
 // Kód je vlastnost zařazení do KONKRÉTNÍHO zpěvníku (viz kodVeZpevniku.js) —
@@ -22,7 +23,11 @@ export default function StageModePage() {
   const auth = useReaderAuth()
   const { id } = useParams()
   const [searchParams] = useSearchParams()
-  const backHref = `/pisne/${id}`
+  // „Konec“ vrací do čtečky se stejnou písní (a zpěvníkem i verzí).
+  const backHref = cestaCtecky(id, {
+    z: searchParams.get('z'),
+    verze: searchParams.get('verze'),
+  })
 
   const { data: song, loading, error } = useApiResource(
     auth.status === 'ready' ? `/api/pisne/${id}/` : null,
@@ -100,7 +105,7 @@ function HranaPisen({ song, backHref, sessionLost, pozadovanaVerze }) {
       codeLabel={formatKod(kodVeZpevniku(song, zpevnikId))}
       zpevnikLabel={zarazeniVeZpevniku(song, zpevnikId)?.zpevnik_nazev}
       zpevnikId={zpevnikId}
-      exitHref={backHref}
+      exitHref={cestaCtecky(song.id, { z: zpevnikId, verze: currentVerze?.id })}
       sessionLost={sessionLost}
       prevSongHref={prevSong ? `/pisne/${prevSong.id}/stage${zSuffix}` : undefined}
       nextSongHref={nextSong ? `/pisne/${nextSong.id}/stage${zSuffix}` : undefined}

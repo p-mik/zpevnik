@@ -4,6 +4,7 @@ import { useApiResource } from '../hooks/useApiResource'
 import { useAllPages } from '../hooks/useAllPages'
 import { api } from '../api/client'
 import { extractErrorMessage } from '../api/errors'
+import { cestaCtecky, cestaEditoru } from '../utils/navigace'
 import LoadingState from '../components/LoadingState'
 import ErrorState from '../components/ErrorState'
 import '../components/ui.css'
@@ -106,7 +107,8 @@ export default function NovaPisenZAkordyPage() {
         kod: Number(kod),
       })
       const verze = await api.post(`/api/pisne/${pisen.id}/verze-akordy/`)
-      navigate(`/verze-pisni/${verze.id}/akordy`, { replace: true })
+      const zpet = cestaCtecky(pisen.id, { z: vybranyZpevnikId, verze: verze.id })
+      navigate(cestaEditoru(verze.id, zpet), { replace: true })
     } catch (err) {
       setChyba(extractErrorMessage(err, CHYBA))
       setZaklada(false)

@@ -2,26 +2,68 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-3);
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.songbook-zpet {
+  margin-bottom: 0;
+  min-height: var(--touch-min);
 }
 
 .songbook-head .section-heading {
   margin-bottom: 0;
+  flex: 1 1 auto;
 }
 
 .songbook-head-akce {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-3);
 }
 
-.songbook-smazat-btn {
-  color: var(--app-error);
-  border-color: var(--app-error);
+.songbook-odkaz-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
-.songbook-smazat-btn:hover:not(:disabled) {
-  background: var(--app-error);
+
+.songbook-menu-btn {
+  min-width: var(--touch-min);
+  padding: 0;
+}
+
+.songbook-zalozky {
+  display: flex;
+  border-bottom: var(--border-w) solid var(--app-ink);
+  margin-bottom: var(--space-4);
+}
+
+.songbook-zalozka {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-base);
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-5);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.songbook-zalozka-aktivni {
+  background: var(--app-ink);
   color: var(--app-paper);
+}
+
+.songbook-hledat {
+  min-height: 48px;
+  margin-bottom: var(--space-4);
+}
+
+.songbook-pripravujeme {
+  color: var(--app-ink-70);
+}
+
+.songbook-verejny {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }

@@ -65,7 +65,7 @@ requestu vrátí `401`. Nekritické, ale zjednoduší to frontend.
 | GET | přihlášený | `?pisen=<id>`, `?stav=`, `?vlastnik=` |
 | POST | přihlášený | člen vždy vytvoří `stav=personal` s `vlastnik=` sebou — cokoliv jiného pošle klient v `stav`/`vlastnik`, server přepíše |
 | PUT / PATCH / DELETE | admin (cokoliv), vlastník (jen svoje `personal`) | ostatní členové dostanou `403` |
-| GET `/api/verze-pisni/<id>/soubor/` | admin, vlastník `personal`, jinak každý přihlášený | samotné PDF (viz „Servírování souborů“) |
+| GET `/api/verze-pisni/<id>/soubor/` | admin, vlastník `personal`, jinak každý přihlášený | samotné PDF; `?stahnout=1` ho pošle jako `attachment` (viz „Servírování souborů“) |
 
 Cesta k souboru na disku se v API **nikdy nevrací** — místo pole `soubor` je jen
 `ma_soubor` (bool) a `puvodni_nazev_souboru` (popisek). K obsahu se jde výhradně

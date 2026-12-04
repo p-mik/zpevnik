@@ -8,6 +8,7 @@ import SongListPage from './pages/SongListPage'
 import SongDetailPage from './pages/SongDetailPage'
 import FoldersPage from './pages/FoldersPage'
 import SongbookPage from './pages/SongbookPage'
+import ZpevnikyPage from './pages/ZpevnikyPage'
 import SetlistsPlaceholderPage from './pages/SetlistsPlaceholderPage'
 import PublicSongbookPage from './pages/PublicSongbookPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -45,7 +46,8 @@ export default function App() {
           <Route path="/pisne/:id/stage" element={<StageModePage />} />
 
           <Route element={<ProtectedLayout />}>
-            <Route path="/" element={<Navigate to="/pisne" replace />} />
+            <Route path="/" element={<Navigate to="/zpevniky" replace />} />
+            <Route path="/zpevniky" element={<ZpevnikyPage />} />
             <Route path="/pisne" element={<SongListPage />} />
             <Route path="/pisne/:id" element={<SongDetailPage />} />
             <Route path="/slozky" element={<FoldersPage />} />

@@ -1,0 +1,152 @@
+.cl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: calc(var(--space-3) + var(--safe-top)) var(--space-4) var(--space-3);
+  border-bottom: var(--border-w-lg) solid var(--app-ink);
+}
+
+.cl-zpet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  max-width: 11rem;
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.cl-zpet-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-kod {
+  font-size: var(--text-base);
+}
+
+.cl-titul {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.cl-titul:disabled {
+  cursor: default;
+}
+
+.cl-nazev,
+.cl-interpret {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-nazev {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+
+.cl-interpret {
+  font-size: var(--text-sm);
+  color: var(--app-ink-70);
+}
+
+.cl-verze {
+  width: 9rem;
+  min-height: var(--touch-min);
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  border: var(--border-w) solid var(--app-ink);
+  border-radius: var(--radius);
+  background: var(--app-paper);
+}
+
+.cl-verze-text {
+  font-size: var(--text-sm);
+  color: var(--app-ink-70);
+  white-space: nowrap;
+}
+
+.cl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: var(--touch-min);
+  padding: 0 var(--space-3);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cl-upravit-text {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .cl-upravit-text {
+    display: inline;
+    white-space: pre;
+  }
+
+  .cl-verze {
+    width: 15rem;
+  }
+}
+
+/* Na telefonu se jeden řádek nevejde. */
+@media (max-width: 700px) {
+  .cl {
+    flex-wrap: wrap;
+  }
+
+  .cl-titul {
+    flex-basis: 40%;
+  }
+}
+
+.cl-upravy {
+  background: var(--app-secondary);
+  color: var(--app-paper);
+  border-bottom-color: var(--app-secondary);
+}
+
+.cl-upravy-popisek {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.cl-upravy-btn {
+  color: var(--app-paper);
+  border-color: var(--app-paper);
+}
+
+.cl-upravy-hotovo {
+  background: var(--app-paper);
+  color: var(--app-secondary);
+}
+
+.cl-poznamka-pc {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--app-ink-70);
+}

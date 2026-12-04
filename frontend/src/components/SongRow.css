@@ -54,3 +54,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.song-row-stitky {
+  display: flex;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.song-row-stitek {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: 0 var(--space-2);
+  border: var(--border-w) solid var(--app-ink);
+}

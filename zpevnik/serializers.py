@@ -13,6 +13,7 @@ from .models import (
     VerzePisne,
     Zpevnik,
 )
+from .soubory import smi_cist_verzi
 from .validatory import bezpecny_puvodni_nazev, zvaliduj_pdf
 
 
@@ -425,10 +426,24 @@ class PisenVZpevnikuSerializer(serializers.ModelSerializer):
     polozka_id = serializers.IntegerField(source="id", read_only=True)
     nazev = serializers.CharField(source="pisen.nazev", read_only=True)
     interpret = serializers.CharField(source="pisen.interpret", read_only=True)
+    # Štítky v seznamu zpěvníku: jaké verze se souborem uživatel u písně uvidí.
+    ma_akordy = serializers.SerializerMethodField()
+    ma_pdf = serializers.SerializerMethodField()
 
     class Meta:
         model = PolozkaZpevniku
-        fields = ["id", "polozka_id", "kod", "nazev", "interpret"]
+        fields = ["id", "polozka_id", "kod", "nazev", "interpret", "ma_akordy", "ma_pdf"]
+
+    def _citelne_verze(self, obj):
+        user = getattr(self.context.get("request"), "user", None)
+        # `.all()` bez filtru, ať se použije prefetch z ZpevnikViewSet.
+        return [v for v in obj.pisen.verze.all() if v.soubor and smi_cist_verzi(user, v)]
+
+    def get_ma_akordy(self, obj):
+        return any(v.zdroj == VerzePisne.ZDROJ_AKORDY for v in self._citelne_verze(obj))
+
+    def get_ma_pdf(self, obj):
+        return any(v.zdroj != VerzePisne.ZDROJ_AKORDY for v in self._citelne_verze(obj))
 
 
 class PridatPisenSerializer(serializers.Serializer):

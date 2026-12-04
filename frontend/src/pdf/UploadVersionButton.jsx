@@ -48,7 +48,7 @@ export default function UploadVersionButton({ pisenId, onUploaded }) {
         onClick={() => inputRef.current?.click()}
         disabled={nahravam}
       >
-        {nahravam ? 'Nahrávám…' : 'Nahrát vlastní verzi'}
+        {nahravam ? 'Nahrávám…' : 'Nahrát vlastní PDF'}
       </button>
       <input
         ref={inputRef}

@@ -7,7 +7,7 @@ export default function NotFoundPage() {
     <div className="not-found-page">
       <EmptyState title="Stránka nenalezena" description="Tahle adresa neexistuje." />
       <p className="back-link">
-        <Link to="/pisne">Zpět na seznam písní</Link>
+        <Link to="/zpevniky">Zpět na zpěvníky</Link>
       </p>
     </div>
   )

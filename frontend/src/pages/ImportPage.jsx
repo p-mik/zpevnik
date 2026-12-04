@@ -265,7 +265,7 @@ function ImportResult({ data, onZnovu }) {
       <ul className="import-result-list">
         {data.pisne.map((p) => (
           <li key={p.id}>
-            <Link to={`/pisne/${p.id}`} className="code-chip">
+            <Link to={`/pisne/${p.id}/ctecka`} className="code-chip">
               {String(p.kod).padStart(3, '0')}
             </Link>
             <span>{p.nazev}</span>
@@ -276,8 +276,8 @@ function ImportResult({ data, onZnovu }) {
         <button type="button" className="btn btn-primary" onClick={onZnovu}>
           Importovat další PDF
         </button>
-        <Link to="/pisne" className="btn">
-          Zpět na seznam písní
+        <Link to="/zpevniky" className="btn">
+          Zpět na zpěvníky
         </Link>
       </div>
     </div>

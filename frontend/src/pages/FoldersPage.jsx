@@ -132,7 +132,7 @@ const CHYBA_ZALOZENI = 'Zpěvník se nepodařilo založit.'
 // vlastnictví/skupina v modelu není, viditelnost řídí jen IsStaffOrReadOnly
 // na ZpevnikViewSet (čtení každému přihlášenému, zápis adminovi) — přesně
 // stejně jako u kteréhokoliv jiného zpěvníku.
-function NovyZpevnikForm({ slozkaId, onZalozeno, onZrusit }) {
+export function NovyZpevnikForm({ slozkaId, onZalozeno, onZrusit }) {
   const [nazev, setNazev] = useState('')
   const [zaklada, setZaklada] = useState(false)
   const [chyba, setChyba] = useState(null)

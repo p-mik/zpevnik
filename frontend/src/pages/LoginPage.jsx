@@ -14,7 +14,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
 
   if (user) {
-    const from = location.state?.from?.pathname || '/pisne'
+    const from = location.state?.from?.pathname || '/zpevniky'
     return <Navigate to={from} replace />
   }
 
@@ -24,7 +24,7 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       await login(username, password)
-      const from = location.state?.from?.pathname || '/pisne'
+      const from = location.state?.from?.pathname || '/zpevniky'
       navigate(from, { replace: true })
     } catch (err) {
       setError(err.detail || 'Přihlášení se nepovedlo.')

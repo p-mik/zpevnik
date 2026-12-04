@@ -283,6 +283,13 @@ class CsrfEnforcementTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
 
+def zavri_soubor(response):
+    """Dočte streamovanou odpověď, soubor pak zavře testovací klient sám.
+    Ruční `response.close()` zavře i DB spojení a na Postgresu shodí další testy."""
+    if response.streaming:
+        b"".join(response.streaming_content)
+
+
 class SouboroveTestyZaklad(TestCase):
     """Společný základ — každý test si nese vlastní dočasné MEDIA_ROOT."""
 
@@ -484,6 +491,43 @@ class StahovaniSouboruTests(SouboroveTestyZaklad):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertTrue(response["Content-Disposition"].startswith("inline"))
 
+    def test_stahnout_posle_attachment_se_stejnymi_hlavickami(self):
+        self.client.force_authenticate(self.bob)
+        for x_accel in (True, False):
+            with self.settings(X_ACCEL_REDIRECT=x_accel):
+                inline = self.client.get(self.url(self.bezna))
+                stazeni = self.client.get(self.url(self.bezna) + "?stahnout=1")
+            self.assertTrue(inline["Content-Disposition"].startswith("inline;"))
+            self.assertTrue(stazeni["Content-Disposition"].startswith("attachment;"))
+            self.assertEqual(stazeni["Cache-Control"], inline["Cache-Control"])
+            self.assertEqual(stazeni.get("X-Accel-Redirect"), inline.get("X-Accel-Redirect"))
+            zavri_soubor(inline)
+            zavri_soubor(stazeni)
+
+    def test_stahnout_nemeni_prava(self):
+        url = self.url(self.personal_alice) + "?stahnout=1"
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(self.bob)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_404_NOT_FOUND)
+        self.client.force_authenticate(self.alice)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
+
+    def test_stitky_ve_zpevniku_nepocitaji_cizi_personal(self):
+        zpevnik = Zpevnik.objects.create(nazev="Štítky")
+        jen_osobni = Pisen.objects.create(nazev="Jen osobní akordy")
+        verze = self.nahraj(jen_osobni, VerzePisne.STAV_PERSONAL, vlastnik=self.alice)
+        VerzePisne.objects.filter(pk=verze.pk).update(zdroj=VerzePisne.ZDROJ_AKORDY)
+        PolozkaZpevniku.objects.create(zpevnik=zpevnik, pisen=jen_osobni, kod=1)
+
+        def stitky(user):
+            self.client.force_authenticate(user)
+            polozka = self.client.get(f"/api/zpevniky/{zpevnik.id}/").data["pisne"][0]
+            return polozka["ma_akordy"], polozka["ma_pdf"]
+
+        self.assertEqual(stitky(self.alice), (True, False))
+        self.assertEqual(stitky(self.admin), (True, False))
+        self.assertEqual(stitky(self.bob), (False, False))
+
     def test_soubor_se_pred_pouzitim_revaliduje(self):
         self.client.force_authenticate(self.bob)
         for x_accel in (True, False):
@@ -492,7 +536,7 @@ class StahovaniSouboruTests(SouboroveTestyZaklad):
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertIn("private", response["Cache-Control"])
             self.assertIn("no-cache", response["Cache-Control"])
-            response.close()
+            zavri_soubor(response)
 
     def test_clen_nedostane_cizi_personal_verzi(self):
         self.client.force_authenticate(self.bob)

@@ -337,7 +337,7 @@ class VerzePisneViewSet(viewsets.ModelViewSet):
             # 404 místo 403 schválně: cizí personal verze nemá dát ani vědět,
             # že existuje.
             raise Http404("Verze nenalezena.")
-        return odpoved_se_souborem(verze)
+        return odpoved_se_souborem(verze, stahnout=request.query_params.get("stahnout") == "1")
 
 
 class SlozkaViewSet(viewsets.ModelViewSet):
@@ -351,7 +351,7 @@ class ZpevnikViewSet(viewsets.ModelViewSet):
     permission_classes = [IsStaffOrReadOnly]
 
     def get_queryset(self):
-        return Zpevnik.objects.select_related("slozka").prefetch_related("polozky__pisen")
+        return Zpevnik.objects.select_related("slozka").prefetch_related("polozky__pisen__verze")
 
     def _vyhradni_pisne(self, zpevnik):
         """Písně, které jsou JEN v tomhle zpěvníku — ty se smažou spolu s

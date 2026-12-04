@@ -12,7 +12,7 @@ import './SongRow.css'
 // zpěvníkem SCOPENÉHO seznamu (SongbookPage). V plochém seznamu napříč vším
 // (SongListPage, SongQuickPicker) `song.kod` chybí a odznak se prostě
 // nevykreslí, místo aby ukázal nesmyslné "undefined".
-export default function SongRow({ song, zpevnikId, href, current = false }) {
+export default function SongRow({ song, zpevnikId, href, current = false, stitky = false }) {
   return (
     <li>
       <Link
@@ -28,6 +28,12 @@ export default function SongRow({ song, zpevnikId, href, current = false }) {
             <span className="nazev">{song.nazev}</span>
             {song.interpret && <span className="interpret">{song.interpret}</span>}
           </span>
+          {stitky && (
+            <span className="song-row-stitky">
+              {song.ma_akordy && <span className="song-row-stitek">akordy</span>}
+              {song.ma_pdf && <span className="song-row-stitek">PDF</span>}
+            </span>
+          )}
         </div>
       </Link>
     </li>

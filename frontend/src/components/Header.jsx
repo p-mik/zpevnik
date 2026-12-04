@@ -1,10 +1,12 @@
 import { useNavigate, Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { useSirokyDisplej } from '../hooks/useMediaQuery'
 import './Header.css'
 
 export default function Header() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const siroky = useSirokyDisplej()
 
   async function handleLogout() {
     try {
@@ -17,17 +19,15 @@ export default function Header() {
   return (
     <header className="header-frame">
       <div className="header-text">
-        <Link to="/pisne">
+        <Link to="/zpevniky">
           <h1>Zpěvník</h1>
         </Link>
       </div>
       <nav className="header-nav" aria-label="Hlavní navigace">
-        <NavItem to="/pisne">Písně</NavItem>
-        <NavItem to="/slozky">Zpěvníky</NavItem>
-        <NavItem to="/setlisty">Setlisty</NavItem>
-        {user?.role === 'admin' && <NavItem to="/import">Import</NavItem>}
+        <NavItem to="/zpevniky">Zpěvníky</NavItem>
+        {siroky && user?.role === 'admin' && <NavItem to="/import">Import</NavItem>}
         <button type="button" className="nav-item nav-ghost" onClick={handleLogout}>
-          Odhlásit
+          Odhlásit{user?.username ? ` (${user.username})` : ''}
         </button>
       </nav>
     </header>

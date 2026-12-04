@@ -36,6 +36,13 @@ export default function ReaderView({
   annotationToggle,
   annotationBar,
   renderOverlay,
+  // Čtečka přihlášeného si nese vlastní lištu, levý panel a popisky spodní
+  // lišty; bez nich (veřejná čtečka) platí výchozí vzhled.
+  topbar,
+  sidePanel,
+  position,
+  prevSongLabel = 'Předchozí píseň',
+  nextSongLabel = 'Další píseň',
 }) {
   const navigate = useNavigate()
   const containerRef = useRef(null)
@@ -83,14 +90,16 @@ export default function ReaderView({
   if (unavailableMessage) {
     return (
       <div className="reader-page">
-        <ReaderTopbar
-          backHref={backHref}
-          backLabel={backLabel}
-          codeLabel={codeLabel}
-          title={title}
-          subtitle={subtitle}
-          zpevnikLabel={zpevnikLabel}
-        />
+        {topbar || (
+          <ReaderTopbar
+            backHref={backHref}
+            backLabel={backLabel}
+            codeLabel={codeLabel}
+            title={title}
+            subtitle={subtitle}
+            zpevnikLabel={zpevnikLabel}
+          />
+        )}
         <EmptyState title={unavailableTitle || 'Bez not'} description={unavailableMessage} actionLabel="Zpět" actionHref={backHref} />
       </div>
     )
@@ -98,22 +107,27 @@ export default function ReaderView({
 
   return (
     <div className="reader-page">
-      <ReaderTopbar
-        backHref={backHref}
-        backLabel={backLabel}
-        codeLabel={codeLabel}
-        title={title}
-        subtitle={subtitle}
-        zpevnikLabel={zpevnikLabel}
-        versionSwitcher={versionSwitcher}
-        uploadButton={uploadButton}
-        annotationToggle={annotationToggle}
-        stageHref={stageHref}
-        pickerHrefFor={pickerHrefFor}
-        currentSongId={currentSongId}
-        zpevnikId={zpevnikId}
-      />
+      {topbar || (
+        <ReaderTopbar
+          backHref={backHref}
+          backLabel={backLabel}
+          codeLabel={codeLabel}
+          title={title}
+          subtitle={subtitle}
+          zpevnikLabel={zpevnikLabel}
+          versionSwitcher={versionSwitcher}
+          uploadButton={uploadButton}
+          annotationToggle={annotationToggle}
+          stageHref={stageHref}
+          pickerHrefFor={pickerHrefFor}
+          currentSongId={currentSongId}
+          zpevnikId={zpevnikId}
+        />
+      )}
 
+      <div className="reader-telo">
+      {sidePanel}
+      <div className="reader-hlavni">
       {annotationBar}
 
       {sessionBanner && (
@@ -162,10 +176,17 @@ export default function ReaderView({
               disabled={page <= 1 && !prevSongHref}
               aria-label={page > 1 ? 'Předchozí strana' : 'Předchozí píseň'}
             >
-              ‹ {page > 1 ? 'Předchozí' : 'Předchozí píseň'}
+              ‹ {page > 1 ? 'Předchozí' : prevSongLabel}
             </button>
             <span className="reader-page-count">
-              {page} / {numPages}
+              {position ? (
+                <>
+                  {position}
+                  {numPages > 1 && ` · str. ${page}/${numPages}`}
+                </>
+              ) : (
+                `${page} / ${numPages}`
+              )}
               {isZoomed && (
                 <button type="button" className="reader-zoom-reset" onClick={resetZoom}>
                   100 %
@@ -179,11 +200,13 @@ export default function ReaderView({
               disabled={page >= numPages && !nextSongHref}
               aria-label={page < numPages ? 'Další strana' : 'Další píseň'}
             >
-              {page < numPages ? 'Další' : 'Další píseň'} ›
+              {page < numPages ? 'Další' : nextSongLabel} ›
             </button>
           </footer>
         </>
       )}
+      </div>
+      </div>
     </div>
   )
 }

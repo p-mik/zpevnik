@@ -1,8 +1,11 @@
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
+import { cilNavratu } from '../utils/navigace'
+import { popisekVerze } from '../pdf/verzePopisky'
+import { ListaUprav } from '../pdf/CteckaLista'
 import { useApiResource } from '../hooks/useApiResource'
 import { useAkordovyEditor } from '../akordy/useAkordovyEditor'
 import { useVarovaniPriOdchodu } from '../pdf/useAnotace'
-import { IkonaZpet } from '../akordy/AkordyIkony'
 import { jmenoSouboruExportu, jsonExportu, stahniText } from '../akordy/akordyExport'
 import AkordovyHlavicka from '../akordy/AkordovyHlavicka'
 import AkordovyMrizka from '../akordy/AkordovyMrizka'
@@ -31,6 +34,9 @@ import './AkordovyEditorPage.css'
 // edituje a ukládá, ať se nemusí řešit "ještě neexistuje" jako zvláštní stav.
 export default function AkordovyEditorPage() {
   const { verzeId } = useParams()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
   const { data: verze, loading: nacitamVerzi, error: chybaVerze, reload: reloadVerze } = useApiResource(
     `/api/verze-pisni/${verzeId}/`,
   )
@@ -43,7 +49,9 @@ export default function AkordovyEditorPage() {
   useVarovaniPriOdchodu(editor.zmeneno)
 
   if (nacitamVerzi || editor.nacitam) return <LoadingState label="Načítám akordový zápis…" />
-  if (chybaVerze || editor.chyba) {
+  // `editor.chyba` s neuloženými změnami je chyba UKLÁDÁNÍ — ta nesmí editor
+  // zahodit, ukáže se v liště nahoře a u tlačítka Uložit.
+  if (chybaVerze || (editor.chyba && !editor.zmeneno)) {
     return (
       <ErrorState
         message={
@@ -66,18 +74,40 @@ export default function AkordovyEditorPage() {
     }
   }
 
+  const zpet = () => navigate(cilNavratu(searchParams.get('zpet'), verze), { replace: true })
+
+  function zrusit() {
+    if (editor.zmeneno && !window.confirm('Máš neuložené změny v zápisu. Zahodit je?')) return
+    zpet()
+  }
+
+  async function hotovo() {
+    if (editor.zmeneno && !(await editor.uloz())) return
+    zpet()
+  }
+
   function exportovatJson() {
     stahniText(jmenoSouboruExportu(song?.nazev, verze.cislo), jsonExportu(editor.zapis))
   }
 
   return (
     <div className="akordy-editor-page">
+      <div className="akordy-editor-lista">
+        <ListaUprav
+          popisek={popisekVerze(verze, user)}
+          onZrusit={zrusit}
+          onHotovo={hotovo}
+          ukladam={editor.ukladam}
+        />
+        {editor.chyba && (
+          <p className="toast-error" role="alert">
+            {editor.chyba}
+          </p>
+        )}
+      </div>
+
       <div className="akordy-editor-hlavicka-radek">
         <div className="akordy-editor-zpet-nadpis">
-          <Link to={verze.pisen ? `/pisne/${verze.pisen}` : '/pisne'} className="akordy-zpet-odkaz">
-            <IkonaZpet size={14} />
-            Zpět na píseň
-          </Link>
           <div className="akordy-editor-nadpis-radek">
             <h1 className="akordy-editor-nazev">{song ? song.nazev : 'Akordový zápis'}</h1>
             <span className="akordy-editor-meta">
