@@ -3,7 +3,8 @@
    odsud se jen dědí. */
 .akordy-toolbar {
   position: sticky;
-  top: 0;
+  /* Pod připnutou lištou režimu úprav — na `top: 0` by se schovala za ni. */
+  top: var(--lista-vyska, 0px);
   z-index: 5;
   display: flex;
   align-items: center;

@@ -57,8 +57,11 @@ mřížka. S `krat`/`poznamka` je to odkazovaná sekce (`2x` barvou typu a
 šedá poznámka); po sobě jdoucí sekce bez řádků se sází hustě.
 
 TAB POD ŘÁDKEM (`radky[].pod`): linky drobného šedého textu pod takty (shora
-v pořadí dat), `struna` v gutteru těsně před první taktovou čarou. Šířky
-taktů neovlivňuje — když se nevejde, zmenší se, případně ořízne.
+v pořadí dat), po dobách, ve svislici s akordem té doby (levý okraj jako
+akord); `struna` v gutteru těsně před první taktovou čarou. Všechen tab má
+JEDNU velikost písma. Šířky taktů neovlivňuje — delší text přeteče do
+následujících prázdných dob téhož taktu, na konci taktu nebo před neprázdnou
+dobou se ořízne s `…`.
 """
 
 import io
@@ -70,7 +73,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from .akordy_typy import BARVA_SEDA as HEX_SEDA, normalizuj_pod
+from .akordy_typy import BARVA_SEDA as HEX_SEDA, normalizuj_pod, pod_ma_text
 from .akordy_typy import barva_typu, efektivni_typ, rozloz_bunku
 
 FONTS_DIR = os.path.join(os.path.dirname(__file__), "fonts")
@@ -280,8 +283,30 @@ def _sirka_doby(text, sirka_doby_zakladni, velikost_akordu):
     return max(sirka_doby_zakladni, potrebna)
 
 
+def _orez_tab(text, dostupna_sirka, velikost):
+    """Text tabu v pevné velikosti; co se nevejde, nahradí `…`."""
+    if pdfmetrics.stringWidth(text, FONT_POPISEK, velikost) <= dostupna_sirka:
+        return text
+    while text and pdfmetrics.stringWidth(text + "…", FONT_POPISEK, velikost) > dostupna_sirka:
+        text = text[:-1]
+    return text + "…"
+
+
+def _rozloz_tab(doby, leve_okraje, konec, velikost, mezera):
+    """[(x, text)] jednoho taktu tabu: `doby` texty, `leve_okraje` x každé doby,
+    `konec` pravá mez taktu, `mezera` odstup před následující neprázdnou dobou."""
+    vysledek = []
+    for i, text in enumerate(doby):
+        if not text:
+            continue
+        dalsi = next((j for j in range(i + 1, len(doby)) if doby[j]), None)
+        mez = konec if dalsi is None else leve_okraje[dalsi] - mezera
+        vysledek.append((leve_okraje[i], _orez_tab(text, mez - leve_okraje[i], velikost)))
+    return vysledek
+
+
 def _text_pod(text, dostupna_sirka, zakladni_velikost, font=FONT_POPISEK):
-    """(text, velikost) do pevné šířky (tab pod taktem, text přes celý takt):
+    """(text, velikost) do pevné šířky (text přes celý takt):
     zmenší písmo, a když nestačí ani nejmenší, ořízne s `…`. Šířku taktu NIKDY
     neovlivňuje."""
     velikost = _velikost_pro_text(
@@ -344,8 +369,8 @@ def _linky_pod(polozka):
     """Linky tabu k vykreslení; [] když v `pod` není vůbec žádný text."""
     if polozka["typ"] != "radek":
         return []
-    linky = normalizuj_pod(polozka["radek"].get("pod"))
-    if not any(linka.get("struna") or any(linka["takty"]) for linka in linky):
+    linky = normalizuj_pod(polozka["radek"].get("pod"), polozka["radek"]["takty"])
+    if not (any(linka.get("struna") for linka in linky) or pod_ma_text(linky)):
         return []
     return linky
 
@@ -619,13 +644,13 @@ def _rozdel_polozky(polozky, po_taktech):
             vysledek.append(polozka)
             continue
         takty = polozka["radek"]["takty"]
-        linky = normalizuj_pod(polozka["radek"].get("pod"))
-        ma_text = any(any(linka["takty"]) for linka in linky)
+        linky = normalizuj_pod(polozka["radek"].get("pod"), takty)
+        ma_text = pod_ma_text(linky)
         for od in range(0, len(takty), po_taktech):
             radek = {"takty": takty[od : od + po_taktech]}
             cast = [{**linka, "takty": linka["takty"][od : od + po_taktech]} for linka in linky]
             # Část bez jediného čísla by nesla jen osamělá jména strun.
-            if any(any(linka["takty"]) for linka in cast) or (od == 0 and not ma_text and linky):
+            if pod_ma_text(cast) or (od == 0 and not ma_text and linky):
                 radek["pod"] = cast
             od_g = polozka["od_g"] + od
             vysledek.append(
@@ -1034,17 +1059,32 @@ def vygeneruj_pdf(pisen, akordy):
                 c.drawRightString(x0 - POD_ODSTUP_STRUNY * scale, y_linky, linka["struna"])
             x_takt = x0
             pozice_pod = 0
-            for takt_v_radku, text in zip(radek["takty"], linka["takty"]):
-                pocet = len(takt_v_radku["bunky"])
-                sirka_taktu = sum(sirky_pozic[pozice_pod : pozice_pod + pocet])
-                if text:
-                    text, velikost_textu = _text_pod(
-                        text, sirka_taktu - 2 * POD_ODSAZENI * scale, velikost_tabu
-                    )
-                    c.setFont(FONT_POPISEK, velikost_textu)
-                    c.drawString(x_takt + POD_ODSAZENI * scale, y_linky, text)
-                x_takt += sirka_taktu
-                pozice_pod += pocet
+            for takt_v_radku, doby in zip(radek["takty"], linka["takty"]):
+                bunky = takt_v_radku["bunky"]
+                sirky_dob = sirky_pozic[pozice_pod : pozice_pod + len(bunky)]
+                leve_okraje = []
+                x_doba = x_takt
+                for i_doba, (akord, sirka) in enumerate(zip(bunky, sirky_dob)):
+                    p_abs = pozice_pod + i_doba
+                    vlevo = mezery_vlevo.get(p_abs, 0.0)
+                    stred = x_doba + vlevo + (sirka - vlevo - mezery_vpravo.get(p_abs, 0.0)) / 2
+                    # Levý okraj jako akord té doby (akord je na střed doby);
+                    # bez akordu tam, kde by začínal jednopísmenný.
+                    je_akord = rozloz_bunku(akord)["druh"] in ("akord", "akordy")
+                    sirka_akordu = _sirka_bunky(akord if je_akord else "C", velikost_akordu)
+                    leve_okraje.append(stred - sirka_akordu / 2)
+                    x_doba += sirka
+                c.setFont(FONT_POPISEK, velikost_tabu)
+                for x_text, text in _rozloz_tab(
+                    doby,
+                    leve_okraje,
+                    x_takt + sum(sirky_dob) - POD_ODSAZENI * scale,
+                    velikost_tabu,
+                    POD_ODSAZENI * scale,
+                ):
+                    c.drawString(x_text, y_linky, text)
+                x_takt += sum(sirky_dob)
+                pozice_pod += len(bunky)
         y -= _vyska_pod(polozka, scale)
 
         y -= vyska_radku + _mezera_za(polozky, i_polozka) * scale

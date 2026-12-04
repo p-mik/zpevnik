@@ -1,3 +1,4 @@
+import { useCallback, useRef } from 'react'
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { cilNavratu } from '../utils/navigace'
@@ -48,6 +49,20 @@ export default function AkordovyEditorPage() {
 
   useVarovaniPriOdchodu(editor.zmeneno)
 
+  // Toolbar mřížky se připíná POD tuhle lištu — potřebuje znát její výšku
+  // (mění se zalomením na úzkém displeji i chybovou hláškou). Callback ref,
+  // protože lišta se objeví až po načtení.
+  const pozorovatelRef = useRef(null)
+  const merListu = useCallback((el) => {
+    pozorovatelRef.current?.disconnect()
+    if (!el) return
+    const pozorovatel = new ResizeObserver(() =>
+      el.parentElement.style.setProperty('--lista-vyska', `${el.offsetHeight}px`),
+    )
+    pozorovatel.observe(el)
+    pozorovatelRef.current = pozorovatel
+  }, [])
+
   if (nacitamVerzi || editor.nacitam) return <LoadingState label="Načítám akordový zápis…" />
   // `editor.chyba` s neuloženými změnami je chyba UKLÁDÁNÍ — ta nesmí editor
   // zahodit, ukáže se v liště nahoře a u tlačítka Uložit.
@@ -92,7 +107,7 @@ export default function AkordovyEditorPage() {
 
   return (
     <div className="akordy-editor-page">
-      <div className="akordy-editor-lista">
+      <div className="akordy-editor-lista" ref={merListu}>
         <ListaUprav
           popisek={popisekVerze(verze, user)}
           onZrusit={zrusit}

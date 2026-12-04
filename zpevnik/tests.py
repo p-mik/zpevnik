@@ -3196,7 +3196,7 @@ class AkordovyZapisF2Tests(TestCase):
         return s
 
     def test_platna_nova_pole_projdou_a_ulozi_se(self):
-        linky = [{"struna": "e", "takty": ["5 7", ""]}]
+        linky = [{"struna": "e", "takty": [["5", "7", "", "x" * 40], ["", "", "", ""]]}]
         data = self.zapis({"pod": linky}, krat=16, poznamka="x" * 40)
         s = self.serializer(data)
         self.assertEqual(s.errors, {})
@@ -3209,7 +3209,7 @@ class AkordovyZapisF2Tests(TestCase):
         self.assertEqual(s.errors, {})
         self.assertEqual(
             s.validated_data["sekce"][0]["radky"][0]["pod"],
-            [{"struna": "", "takty": ["A: 5 7", ""]}],
+            [{"struna": "", "takty": [["A: 5 7", "", "", ""], ["", "", "", ""]]}],
         )
         s = self.serializer(self.zapis({"pod": []}))
         self.assertEqual(s.errors, {})
@@ -3229,10 +3229,23 @@ class AkordovyZapisF2Tests(TestCase):
             "struna 4 znaky": self.zapis({"pod": [{"struna": "Esus", "takty": ["", ""]}]}),
             "7 linek": self.zapis({"pod": [{"struna": "e", "takty": ["", ""]}] * 7}),
             "smiseny tvar": self.zapis({"pod": ["1", {"struna": "e", "takty": ["", ""]}]}),
+            "mene dob": self.zapis({"pod": [{"struna": "e", "takty": [["1"], ["", "", "", ""]]}]}),
+            "doba 41 znaku": self.zapis(
+                {"pod": [{"struna": "e", "takty": [["x" * 41, "", "", ""], ["", "", "", ""]]}]}
+            ),
         }
         for popis, data in pripady.items():
             with self.subTest(popis):
                 self.assertFalse(self.serializer(data).is_valid())
+
+    def test_normalizace_tri_tvaru(self):
+        from zpevnik.akordy_typy import normalizuj_pod
+
+        takty = [{"bunky": ["A", "", "", ""]}, {"bunky": ["E", ""]}]
+        cil = [{"struna": "", "takty": [["1 2", "", "", ""], ["", ""]]}]
+        self.assertEqual(normalizuj_pod(["1 2", ""], takty), cil)
+        self.assertEqual(normalizuj_pod([{"struna": "", "takty": ["1 2", ""]}], takty), cil)
+        self.assertEqual(normalizuj_pod(cil, takty), cil)
 
     def test_dokument_bez_novych_poli_se_nedoplnuje(self):
         sekce = self.serializer(self.zapis()).validated_data["sekce"][0]
@@ -3259,7 +3272,7 @@ class AkordyPdfF2Tests(TestCase):
         data = _nacti_json(AKORDY_UKAZKA_F2)
         radek = data["sekce"][8]["radky"][2]
         s_pod = _vyska_stranky_pdf(self.pdf(data))
-        radek["pod"] = [{"struna": "", "takty": ["", "", "", ""]}]
+        radek["pod"] = [{"struna": "", "takty": [["", "", "", ""]] * 4}]
         s_prazdnym = _vyska_stranky_pdf(self.pdf(data))
         del radek["pod"]
         bez = _vyska_stranky_pdf(self.pdf(data))
@@ -3301,7 +3314,60 @@ class AkordyPdfF2Tests(TestCase):
             [MEZERA_MEZI_SEKCEMI, MEZERA_RADKU_STEJNA_SEKCE, MEZERA_MEZI_SEKCEMI],
         )
 
-    def test_tab_se_zmensi_nebo_orizne_do_sirky_taktu(self):
+    def test_tab_ma_jednu_velikost_v_celem_dokumentu(self):
+        from unittest import mock
+
+        from reportlab.pdfgen.canvas import Canvas
+
+        from zpevnik.akordy_pdf import vygeneruj_pdf
+
+        radek = {
+            "takty": [{"bunky": ["A", "", "", ""]}, {"bunky": ["E", "", "", ""]}],
+            "pod": [{"struna": "", "takty": [["T1", "", "", ""], ["T" * 40, "T3", "", ""]]}],
+        }
+        data = {
+            "schema": 3,
+            "takt": {"dob": 4, "hodnota": 4},
+            "sekce": [{"nazev": "", "radky": [radek], "repetice": [], "volty": []}],
+        }
+        velikosti, kresby = [], []
+        puvodni = Canvas.setFont
+
+        def set_font(canvas, jmeno, velikost, *a):
+            canvas._test_velikost = velikost
+            puvodni(canvas, jmeno, velikost, *a)
+
+        def draw(canvas, x, y, text, *a):
+            if text.startswith("T"):
+                velikosti.append(canvas._test_velikost)
+                kresby.append(text)
+
+        with mock.patch.object(Canvas, "setFont", set_font), mock.patch.object(Canvas, "drawString", draw):
+            vygeneruj_pdf(Pisen(nazev="x"), data)
+        self.assertEqual(len(kresby), 3)
+        self.assertEqual(len(set(velikosti)), 1)
+        self.assertTrue(kresby[1].endswith("…"))
+
+    def test_tab_pretece_do_prazdne_doby_a_orizne_se(self):
+        from reportlab.pdfbase import pdfmetrics
+
+        from zpevnik.akordy_pdf import FONT_POPISEK, _rozloz_tab, _zaregistruj_fonty
+
+        _zaregistruj_fonty()
+        x = [0, 30, 60, 90]
+        sirka = pdfmetrics.stringWidth("12345678", FONT_POPISEK, 8)
+        self.assertGreater(sirka, 30)
+        # Za textem prázdné doby: přeteče celý.
+        self.assertEqual(_rozloz_tab(["12345678", "", "", ""], x, 117, 8, 3), [(0, "12345678")])
+        # Neprázdná doba i konec taktu text uříznou.
+        prvni, druha = _rozloz_tab(["12345678", "9", "", ""], x, 117, 8, 3)
+        self.assertTrue(prvni[1].endswith("…"))
+        self.assertLessEqual(pdfmetrics.stringWidth(prvni[1], FONT_POPISEK, 8), 27)
+        self.assertEqual(druha, (30, "9"))
+        [posledni] = _rozloz_tab(["", "", "", "12345678"], x, 117, 8, 3)
+        self.assertTrue(posledni[1].endswith("…"))
+
+    def test_text_pres_takt_se_zmensi_nebo_orizne(self):
         from reportlab.pdfbase import pdfmetrics
 
         from zpevnik.akordy_pdf import FONT_POPISEK, _text_pod, _zaregistruj_fonty
@@ -3391,12 +3457,13 @@ class DeleniNaDvaTaktyTests(TestCase):
     def test_pod_se_deli_se_vsemi_linkami(self):
         data = _husty_zapis(taktu=6)
         data["sekce"][0]["radky"][0]["pod"] = [
-            {"struna": "e", "takty": ["1", "2", "3", "4", "", ""]},
-            {"struna": "A", "takty": ["5", "6", "7", "8", "", ""]},
+            {"struna": "e", "takty": [[t, "", "", ""] for t in ["1", "2", "3", "4", "", ""]]},
+            {"struna": "A", "takty": [[t, "", "", ""] for t in ["5", "6", "7", "8", "", ""]]},
         ]
         radky = [p["radek"] for p in self.radky(data)]
-        self.assertEqual([l["takty"] for l in radky[0]["pod"]], [["1", "2"], ["5", "6"]])
-        self.assertEqual([l["takty"] for l in radky[1]["pod"]], [["3", "4"], ["7", "8"]])
+        prvni = lambda radek: [[doby[0] for doby in l["takty"]] for l in radek["pod"]]
+        self.assertEqual(prvni(radky[0]), [["1", "2"], ["5", "6"]])
+        self.assertEqual(prvni(radky[1]), [["3", "4"], ["7", "8"]])
         self.assertEqual([l["struna"] for l in radky[1]["pod"]], ["e", "A"])
         self.assertNotIn("pod", radky[2])
 

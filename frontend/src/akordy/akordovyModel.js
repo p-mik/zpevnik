@@ -88,22 +88,26 @@ export function nastavPoznamku(sekce, text) {
   return text ? { ...zbytek, poznamka: text } : zbytek
 }
 
-// --- tab pod řádkem (`radek.pod`: linky `{struna, takty}`, string na takt) ---
+// --- tab pod řádkem (`radek.pod`: linky `{struna, takty}`, na takt seznam dob
+// stejně dlouhý jako jeho `bunky`) ---
 
-const prazdnaLinka = (pocetTaktu, struna = '') => ({ struna, takty: Array(pocetTaktu).fill('') })
+const prazdneDoby = (takt) => Array(takt.bunky.length).fill('')
+const prazdnaLinka = (takty, struna = '') => ({ struna, takty: takty.map(prazdneDoby) })
 
-// Starý tvar (F2: seznam stringů po taktech) → jedna linka bez struny.
-// Stejné jako `normalizuj_pod` v backendu.
+// Starší tvary (string na takt; seznam stringů po taktech = jedna linka bez
+// struny) → celý text do první doby. Stejné jako `normalizuj_pod` v backendu.
 export function normalizujRadek(radek) {
   if (!radek.pod) return radek
   if (!radek.pod.length) {
     const { pod: _zahozeno, ...zbytek } = radek
     return zbytek
   }
-  if (radek.pod.every((p) => typeof p === 'string')) {
-    return { ...radek, pod: [{ struna: '', takty: [...radek.pod] }] }
-  }
-  return radek
+  const linky = radek.pod.every((p) => typeof p === 'string')
+    ? [{ struna: '', takty: radek.pod }]
+    : radek.pod
+  const doby = (text, i) =>
+    typeof text === 'string' ? [text, ...Array((radek.takty[i]?.bunky.length || 1) - 1).fill('')] : text
+  return { ...radek, pod: linky.map((l) => ({ ...l, takty: l.takty.map(doby) })) }
 }
 
 export function normalizujZapis(zapis) {
@@ -126,7 +130,7 @@ export function popisSazby(sazba) {
 }
 
 export function maObsahPod(pod) {
-  return Boolean(pod?.some((l) => l.struna || l.takty.some((t) => t)))
+  return Boolean(pod?.some((l) => l.struna || l.takty.some((doby) => doby.some(Boolean))))
 }
 
 export function prepniPod(radek) {
@@ -134,7 +138,7 @@ export function prepniPod(radek) {
     const { pod: _zahozeno, ...zbytek } = radek
     return zbytek
   }
-  return { ...radek, pod: [prazdnaLinka(radek.takty.length)] }
+  return { ...radek, pod: [prazdnaLinka(radek.takty)] }
 }
 
 function upravLinku(radek, linkaIdx, uprava) {
@@ -142,11 +146,30 @@ function upravLinku(radek, linkaIdx, uprava) {
   return { ...radek, pod: radek.pod.map((l, i) => (i === linkaIdx ? uprava(l) : l)) }
 }
 
-export function upravPod(radek, linkaIdx, taktIdx, text) {
+export function upravPod(radek, linkaIdx, taktIdx, dobaIdx, text) {
   return upravLinku(radek, linkaIdx, (l) => ({
     ...l,
-    takty: l.takty.map((p, i) => (i === taktIdx ? text : p)),
+    takty: l.takty.map((doby, i) =>
+      i === taktIdx ? doby.map((d, j) => (j === dobaIdx ? text : d)) : doby,
+    ),
   }))
+}
+
+// Kam skočí Tab (`smer` 1) / Shift+Tab (-1) z pole tabu. Pořadí: struna → doby
+// všech taktů → další linka. `taktIdx` -1 = pole struny. 'pred' / 'za' = ven
+// z tabu (na akordy tohoto / dalšího řádku).
+export function dalsiPoleTabu(radek, pozice, smer) {
+  const pole = radek.pod.flatMap((_, linkaIdx) => [
+    { linkaIdx, taktIdx: -1, dobaIdx: 0 },
+    ...radek.takty.flatMap((t, taktIdx) =>
+      t.bunky.map((__, dobaIdx) => ({ linkaIdx, taktIdx, dobaIdx })),
+    ),
+  ])
+  const tady = pole.findIndex(
+    (p) =>
+      p.linkaIdx === pozice.linkaIdx && p.taktIdx === pozice.taktIdx && p.dobaIdx === pozice.dobaIdx,
+  )
+  return pole[tady + smer] || (smer < 0 ? 'pred' : 'za')
 }
 
 export function upravStrunu(radek, linkaIdx, struna) {
@@ -155,7 +178,7 @@ export function upravStrunu(radek, linkaIdx, struna) {
 
 export function pridejLinku(radek) {
   if (!radek.pod || radek.pod.length >= MAX_LINEK_POD) return radek
-  return { ...radek, pod: [...radek.pod, prazdnaLinka(radek.takty.length)] }
+  return { ...radek, pod: [...radek.pod, prazdnaLinka(radek.takty)] }
 }
 
 // Smazání poslední linky = vypnutí tabu.
@@ -188,7 +211,7 @@ function mapTaktyPod(pod, uprava) {
 function spojPod(horni, dolni) {
   if (!horni.pod && !dolni.pod) return undefined
   const zbyva = [...(dolni.pod || [])]
-  const prazdne = (r) => Array(r.takty.length).fill('')
+  const prazdne = (r) => r.takty.map(prazdneDoby)
   const vysledek = (horni.pod || []).map((linka) => {
     const i = zbyva.findIndex((l) => l.struna === linka.struna)
     const par = i >= 0 ? zbyva.splice(i, 1)[0] : null
@@ -233,7 +256,7 @@ export function flatIndexZPozice(radek, taktIdx, dobaIdx) {
 
 export function pridejTaktDoRadku(radek, dobVychozi) {
   const takty = [...radek.takty, novyTakt(dobVychozi)]
-  return sestavRadek(takty, mapTaktyPod(radek.pod, (p) => [...p, '']))
+  return sestavRadek(takty, mapTaktyPod(radek.pod, (p) => [...p, Array(dobVychozi).fill('')]))
 }
 
 // Sdílená logika pro repetice I volty: po smazání taktu na globálním
@@ -380,11 +403,27 @@ function zmenDobBunek(bunky, novyDob) {
   return bunky.slice(0, novyDob)
 }
 
+// Linky tabu srovná na (nové) počty dob taktů — ořízne/doplní jako `bunky`.
+function srovnejPod(radek, takty) {
+  return sestavRadek(
+    takty,
+    mapTaktyPod(radek.pod, (p) => p.map((doby, i) => zmenDobBunek(doby, takty[i].bunky.length))),
+  )
+}
+
+// Zahodila by změna počtu dob taktu `ti` něco z akordů nebo z tabu?
+function zpusobiZtratuTaktu(radek, ti, novyDob) {
+  return (
+    zpusobiZtratuZmenaTaktu(radek.takty[ti].bunky, novyDob) ||
+    Boolean(radek.pod?.some((l) => zpusobiZtratuZmenaTaktu(l.takty[ti], novyDob)))
+  )
+}
+
 // Zjistí, jestli změna VÝCHOZÍHO taktu (jen na taktech BEZ vlastního
 // přepisu) zahodí nějaký neprázdný obsah — dřív, než se zeptá na potvrzení.
 export function zpusobiZtratuZmenaVychozihoTaktu(vsechnySekce, novyDob) {
   return vsechnySekce.some((s) =>
-    s.radky.some((r) => r.takty.some((t) => !t.takt && zpusobiZtratuZmenaTaktu(t.bunky, novyDob))),
+    s.radky.some((r) => r.takty.some((t, ti) => !t.takt && zpusobiZtratuTaktu(r, ti, novyDob))),
   )
 }
 
@@ -393,10 +432,12 @@ export function zpusobiZtratuZmenaVychozihoTaktu(vsechnySekce, novyDob) {
 export function aplikujZmenuVychozihoTaktu(vsechnySekce, novyDob) {
   return vsechnySekce.map((s) => ({
     ...s,
-    radky: s.radky.map((r) => ({
-      ...r,
-      takty: r.takty.map((t) => (t.takt ? t : { ...t, bunky: zmenDobBunek(t.bunky, novyDob) })),
-    })),
+    radky: s.radky.map((r) =>
+      srovnejPod(
+        r,
+        r.takty.map((t) => (t.takt ? t : { ...t, bunky: zmenDobBunek(t.bunky, novyDob) })),
+      ),
+    ),
   }))
 }
 
@@ -529,8 +570,7 @@ export function zkontrolujVyberProVoltu(zapis, vyber) {
 
 export function zpusobiZtratuZmenaVyberu(zapis, vyber, novyDob) {
   return taktyVeVyberu(zapis, vyber).some(({ sekceIdx, radekIdx, taktIdx }) => {
-    const t = zapis.sekce[sekceIdx].radky[radekIdx].takty[taktIdx]
-    return zpusobiZtratuZmenaTaktu(t.bunky, novyDob)
+    return zpusobiZtratuTaktu(zapis.sekce[sekceIdx].radky[radekIdx], taktIdx, novyDob)
   })
 }
 
@@ -715,15 +755,17 @@ export function aplikujZmenuTaktuNaVyber(zapis, vyber, novyTakt) {
     ...zapis,
     sekce: zapis.sekce.map((s, si) => ({
       ...s,
-      radky: s.radky.map((r, ri) => ({
-        ...r,
-        takty: r.takty.map((t, ti) => {
-          if (!cile.has(`${si}:${ri}:${ti}`)) return t
-          const dob = novyTakt ? novyTakt.dob : zapis.takt.dob
-          const bunky = zmenDobBunek(t.bunky, dob)
-          return novyTakt ? { bunky, takt: novyTakt } : { bunky }
-        }),
-      })),
+      radky: s.radky.map((r, ri) =>
+        srovnejPod(
+          r,
+          r.takty.map((t, ti) => {
+            if (!cile.has(`${si}:${ri}:${ti}`)) return t
+            const dob = novyTakt ? novyTakt.dob : zapis.takt.dob
+            const bunky = zmenDobBunek(t.bunky, dob)
+            return novyTakt ? { bunky, takt: novyTakt } : { bunky }
+          }),
+        ),
+      ),
     })),
   }
 }

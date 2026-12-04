@@ -229,24 +229,26 @@ class TaktVRadkuSerializer(serializers.Serializer):
 
 
 class LinkaPodSerializer(serializers.Serializer):
-    """Jedna linka tabu pod řádkem: struna + string na každý takt řádku."""
+    """Jedna linka tabu pod řádkem: struna + na každý takt řádku seznam dob."""
 
     struna = serializers.CharField(max_length=MAX_ZNAKU_STRUNA, allow_blank=True, default="")
     takty = serializers.ListField(
-        child=serializers.CharField(max_length=MAX_ZNAKU_POD, allow_blank=True)
+        child=serializers.ListField(
+            child=serializers.CharField(max_length=MAX_ZNAKU_POD, allow_blank=True)
+        )
     )
 
 
 class RadekZapisuSerializer(serializers.Serializer):
     takty = TaktVRadkuSerializer(many=True, allow_empty=False)
-    # Tab pod řádkem (F2b): seznam linek, nepovinné. Přijímá i starý tvar
-    # (F2, seznam stringů), ukládá se vždy nový.
+    # Tab pod řádkem: seznam linek, nepovinné. Přijímá i starší tvary (text
+    # na takt, seznam stringů), ukládá se vždy po dobách.
     pod = LinkaPodSerializer(many=True, required=False)
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and "pod" in data:
             data = dict(data)
-            pod = normalizuj_pod(data.pop("pod"))
+            pod = normalizuj_pod(data.pop("pod"), data.get("takty"))
             if pod:
                 data["pod"] = pod
         return super().to_internal_value(data)
@@ -258,6 +260,14 @@ class RadekZapisuSerializer(serializers.Serializer):
         if any(len(linka["takty"]) != len(attrs["takty"]) for linka in pod):
             raise serializers.ValidationError(
                 "Každá linka `pod` musí mít stejně položek jako `takty`."
+            )
+        if any(
+            len(doby) != len(takt["bunky"])
+            for linka in pod
+            for doby, takt in zip(linka["takty"], attrs["takty"])
+        ):
+            raise serializers.ValidationError(
+                "Takt v `pod` musí mít stejně dob jako jeho `bunky`."
             )
         return attrs
 

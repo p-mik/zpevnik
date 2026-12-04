@@ -89,15 +89,37 @@ _RIFF_ZNAKY_RE = re.compile(r"^[0-9/\\~\-_.() ]+$")
 _RIFF_JADRO_RE = re.compile(r"[0-9/\\~]")
 
 
-def normalizuj_pod(pod):
-    """Tab pod řádkem (F2b) je seznam linek `{struna, takty}`. Starý tvar (F2,
-    seznam stringů po taktech) se převede na jednu linku bez struny. Nic →
-    prázdný seznam. Neznámé tvary vrací beze změny, ať je odmítne validace."""
+def normalizuj_pod(pod, takty):
+    """Tab pod řádkem je seznam linek `{struna, takty}`, kde každý takt je
+    seznam dob (stejně dlouhý jako jeho `bunky`). Starší tvary se převedou:
+    string na místě taktu (F2b) i seznam stringů po taktech (F2, jedna linka
+    bez struny) → celý text do PRVNÍ doby, ostatní prázdné. Nic → prázdný
+    seznam. Neznámé tvary vrací beze změny, ať je odmítne validace.
+    `takty` = takty řádku (kvůli počtu dob). Stejné jako `normalizujRadek`
+    ve frontendu."""
     if not pod:
         return []
-    if isinstance(pod, list) and all(isinstance(p, str) for p in pod):
-        return [{"struna": "", "takty": list(pod)}]
-    return pod
+    if not isinstance(pod, list):
+        return pod
+    if all(isinstance(p, str) for p in pod):
+        pod = [{"struna": "", "takty": list(pod)}]
+
+    def doby(i, text):
+        takt = takty[i] if isinstance(takty, list) and i < len(takty) else None
+        bunky = takt.get("bunky") if isinstance(takt, dict) else None
+        pocet = len(bunky) if isinstance(bunky, list) and bunky else 1
+        return [text] + [""] * (pocet - 1)
+
+    return [
+        {**linka, "takty": [doby(i, t) if isinstance(t, str) else t for i, t in enumerate(linka["takty"])]}
+        if isinstance(linka, dict) and isinstance(linka.get("takty"), list)
+        else linka
+        for linka in pod
+    ]
+
+
+def pod_ma_text(linky):
+    return any(any(doby) for linka in linky for doby in linka["takty"])
 
 
 def rozloz_bunku(text):

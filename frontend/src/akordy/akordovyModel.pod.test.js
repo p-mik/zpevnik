@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import {
   MAX_LINEK_POD,
+  aplikujZmenuTaktuNaVyber,
+  aplikujZmenuVychozihoTaktu,
+  dalsiPoleTabu,
+  zpusobiZtratuZmenaVychozihoTaktu,
   duplikujSekci,
   nastavKrat,
   nastavPoznamku,
@@ -21,19 +25,55 @@ import {
 
 const takt = (a) => ({ bunky: [a, '', '', ''] })
 const radek = (akordy, pod) => (pod ? { takty: akordy.map(takt), pod } : { takty: akordy.map(takt) })
-const linka = (struna, ...takty) => ({ struna, takty })
+// Text taktu v první ze 4 dob, ostatní prázdné.
+const linka = (struna, ...takty) => ({ struna, takty: takty.map((t) => [t, '', '', '']) })
 const sekce = (...radky) => ({ nazev: 'solo', radky, repetice: [], volty: [] })
 
 describe('tab pod řádkem', () => {
-  test('starý tvar se při načtení převede, nový zůstane, prázdný zmizí', () => {
+  test('oba starší tvary se převedou, nový zůstane, prázdný zmizí', () => {
     const nova = [linka('e', '1')]
     const zapis = {
-      sekce: [sekce(radek(['A', 'B'], ['1', '2']), radek(['A'], nova), radek(['A'], []))],
+      sekce: [
+        sekce(
+          radek(['A', 'B'], ['1 2', '']),
+          radek(['A', 'B'], [{ struna: 'e', takty: ['1 2', ''] }]),
+          radek(['A'], nova),
+          radek(['A'], []),
+        ),
+      ],
     }
     const radky = normalizujZapis(zapis).sekce[0].radky
-    expect(radky[0].pod).toEqual([linka('', '1', '2')])
-    expect(radky[1].pod).toEqual(nova)
-    expect('pod' in radky[2]).toBe(false)
+    expect(radky[0].pod).toEqual([linka('', '1 2', '')])
+    expect(radky[1].pod).toEqual([linka('e', '1 2', '')])
+    expect(radky[2].pod).toEqual(nova)
+    expect('pod' in radky[3]).toBe(false)
+  })
+  test('Tab jde po dobách: struna, takty, další linka, ven', () => {
+    const r = { takty: [{ bunky: ['', ''] }, { bunky: [''] }], pod: [{}, {}] }
+    const poz = (linkaIdx, taktIdx, dobaIdx = 0) => ({ linkaIdx, taktIdx, dobaIdx })
+    expect(dalsiPoleTabu(r, poz(0, -1), 1)).toEqual(poz(0, 0, 0))
+    expect(dalsiPoleTabu(r, poz(0, 0, 0), 1)).toEqual(poz(0, 0, 1))
+    expect(dalsiPoleTabu(r, poz(0, 0, 1), 1)).toEqual(poz(0, 1, 0))
+    expect(dalsiPoleTabu(r, poz(0, 1, 0), 1)).toEqual(poz(1, -1))
+    expect(dalsiPoleTabu(r, poz(1, -1), -1)).toEqual(poz(0, 1, 0))
+    expect(dalsiPoleTabu(r, poz(1, 1, 0), 1)).toBe('za')
+    expect(dalsiPoleTabu(r, poz(0, -1), -1)).toBe('pred')
+  })
+  test('změna počtu dob ořízne/doplní tab stejně jako bunky a hlídá ztrátu', () => {
+    const r = radek(['A', 'B'], [{ struna: 'e', takty: [['1', '', '3', ''], ['', '', '', '']] }])
+    const zapis = { takt: { dob: 4, hodnota: 4 }, sekce: [sekce(r)] }
+    expect(zpusobiZtratuZmenaVychozihoTaktu(zapis.sekce, 2)).toBe(true)
+    expect(zpusobiZtratuZmenaVychozihoTaktu(zapis.sekce, 3)).toBe(false)
+    expect(aplikujZmenuVychozihoTaktu(zapis.sekce, 2)[0].radky[0].pod[0].takty).toEqual([
+      ['1', ''],
+      ['', ''],
+    ])
+    const vyber = [{ sekceIdx: 0, radekIdx: 0, bunkaIdxVRadku: 0 }]
+    const po = aplikujZmenuTaktuNaVyber(zapis, vyber, { dob: 6, hodnota: 8 })
+    expect(po.sekce[0].radky[0].pod[0].takty).toEqual([
+      ['1', '', '3', '', '', ''],
+      ['', '', '', ''],
+    ])
   })
   test('zapnutí přidá jednu prázdnou linku, vypnutí klíč smaže', () => {
     const zapnuty = prepniPod(radek(['A', 'B']))
@@ -42,7 +82,8 @@ describe('tab pod řádkem', () => {
   })
   test('úprava změní jen danou linku a takt', () => {
     const r = radek(['A', 'B'], [linka('e', '', ''), linka('A', '', '')])
-    expect(upravPod(r, 1, 1, '757').pod).toEqual([linka('e', '', ''), linka('A', '', '757')])
+    expect(upravPod(r, 1, 1, 0, '757').pod).toEqual([linka('e', '', ''), linka('A', '', '757')])
+    expect(upravPod(r, 0, 0, 2, '5').pod[0].takty[0]).toEqual(['', '', '5', ''])
     expect(upravStrunu(r, 0, 'H').pod[0].struna).toBe('H')
   })
   test('přidání linky, nejvýš šest', () => {

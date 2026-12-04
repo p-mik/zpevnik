@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   MAX_KRAT,
   MAX_LINEK_POD,
@@ -9,6 +9,7 @@ import {
   efektivniTakt,
   flatIndexZPozice,
   maObsahPod,
+  dalsiPoleTabu,
   nejdelsiRadekVDobach,
   pocetTaktuVSekci,
   poziceVRadku,
@@ -81,6 +82,8 @@ function TypSekceSelect({ sekce, sekceIdx, onNastavTypSekce }) {
 // ne jen na dokumentový výchozí takt). Výsledek pro 4/4 zůstává
 // nezměněn (přesně 216px), 2/4 vyjde 108px, 6/8 324px, 12/8 648px.
 const SIRKA_NA_DOBU = 54
+// 16px pruh nad taktem + 40px akordy, pak linky tabu po 20px (viz CSS).
+const horniOkrajLinky = (linkaIdx) => 56 + linkaIdx * 20
 
 const TRIDY_DRUHU = { text: ' akordy-bunka-text', riff: ' akordy-bunka-riff' }
 
@@ -295,10 +298,10 @@ export default function AkordovyMrizka({
     }
   }
 
-  // Tab/Shift+Tab v tabu: struna → takty linky → další linka → … → další
-  // řádek akordů. `taktIdx` -1 = pole struny.
-  function podKlic(sekceIdx, radekIdx, linkaIdx, taktIdx) {
-    return `${sekceIdx}:${radekIdx}:${linkaIdx}:${taktIdx}`
+  // Tab/Shift+Tab v tabu jde po dobách (viz dalsiPoleTabu). `taktIdx` -1 =
+  // pole struny.
+  function podKlic(sekceIdx, radekIdx, linkaIdx, taktIdx, dobaIdx = 0) {
+    return `${sekceIdx}:${radekIdx}:${linkaIdx}:${taktIdx}:${dobaIdx}`
   }
   function refProPod(klic) {
     return (el) => {
@@ -306,18 +309,17 @@ export default function AkordovyMrizka({
       else podRef.current.delete(klic)
     }
   }
-  function naKlavesuPod(e, sekceIdx, radekIdx, linkaIdx, taktIdx) {
+  function naKlavesuPod(e, sekceIdx, radekIdx, linkaIdx, taktIdx, dobaIdx = 0) {
     if (e.key !== 'Tab') return
     const radek = zapis.sekce[sekceIdx].radky[radekIdx]
-    const naRadku = radek.takty.length + 1
-    const poradi = linkaIdx * naRadku + taktIdx + 1 + (e.shiftKey ? -1 : 1)
+    const cil = dalsiPoleTabu(radek, { linkaIdx, taktIdx, dobaIdx }, e.shiftKey ? -1 : 1)
 
-    if (poradi < 0) {
+    if (cil === 'pred') {
       e.preventDefault()
       focusFlatVRadku(sekceIdx, radekIdx, radekCelkemBunek(radek) - 1)
       return
     }
-    if (poradi >= radek.pod.length * naRadku) {
+    if (cil === 'za') {
       const seznam = plochySeznamRadku()
       const tady = seznam.findIndex((r) => r.sekceIdx === sekceIdx && r.radekIdx === radekIdx)
       const dalsi = seznam[tady + 1]
@@ -328,8 +330,7 @@ export default function AkordovyMrizka({
       return
     }
     e.preventDefault()
-    const klic = podKlic(sekceIdx, radekIdx, Math.floor(poradi / naRadku), (poradi % naRadku) - 1)
-    podRef.current.get(klic)?.focus()
+    podRef.current.get(podKlic(sekceIdx, radekIdx, cil.linkaIdx, cil.taktIdx, cil.dobaIdx))?.focus()
   }
 
   function naKlikBunky(e, sekceIdx, radekIdx, taktIdx, dobaIdx) {
@@ -760,8 +761,8 @@ export default function AkordovyMrizka({
                                 style={{ gridTemplateColumns: `repeat(${takt.bunky.length}, minmax(max-content, 1fr))` }}
                               >
                                 {takt.bunky.map((text, dobaIdx) => (
+                                  <div className="akordy-doba" key={dobaIdx}>
                                   <input
-                                    key={dobaIdx}
                                     ref={refProBunku({ sekceIdx, radekIdx, taktIdx, dobaIdx })}
                                     type="text"
                                     placeholder=" "
@@ -783,6 +784,32 @@ export default function AkordovyMrizka({
                                     onClick={(e) => naKlikBunky(e, sekceIdx, radekIdx, taktIdx, dobaIdx)}
                                     aria-label={`Doba ${dobaIdx + 1}, takt ${taktIdx + 1}, řádek ${radekIdx + 1}, sekce ${sekceIdx + 1}`}
                                   />
+                                  {radek.pod?.map((linka, linkaIdx) => {
+                                    const hodnota = linka.takty[taktIdx]?.[dobaIdx] ?? ''
+                                    return (
+                                      <input
+                                        key={linkaIdx}
+                                        ref={refProPod(podKlic(sekceIdx, radekIdx, linkaIdx, taktIdx, dobaIdx))}
+                                        type="text"
+                                        className="akordy-pod-input"
+                                        placeholder="·"
+                                        value={hodnota}
+                                        title={hodnota || undefined}
+                                        maxLength={MAX_ZNAKU_POD}
+                                        autoCorrect="off"
+                                        autoCapitalize="off"
+                                        spellCheck={false}
+                                        onChange={(e) =>
+                                          onUpravPod(sekceIdx, radekIdx, linkaIdx, taktIdx, dobaIdx, e.target.value)
+                                        }
+                                        onKeyDown={(e) =>
+                                          naKlavesuPod(e, sekceIdx, radekIdx, linkaIdx, taktIdx, dobaIdx)
+                                        }
+                                        aria-label={`Tab, doba ${dobaIdx + 1}, takt ${taktIdx + 1}, linka ${linkaIdx + 1}, řádek ${radekIdx + 1}, sekce ${sekceIdx + 1}`}
+                                      />
+                                    )
+                                  })}
+                                  </div>
                                 ))}
                               </div>
                               {jeKonecRepeticeVRadku && (
@@ -798,13 +825,16 @@ export default function AkordovyMrizka({
                                 <span className="akordy-takt-zaviraci-cara" aria-hidden="true" />
                               )}
                             </div>
+                            {/* Struna a akce linky stojí mimo sloupce dob, ať
+                                se políčka tabu kryjí s akordy. */}
                             {radek.pod?.map((linka, linkaIdx) => (
-                              <div className="akordy-pod-linka" key={linkaIdx}>
+                              <Fragment key={linkaIdx}>
                                 {taktIdx === 0 && (
                                   <input
                                     ref={refProPod(podKlic(sekceIdx, radekIdx, linkaIdx, -1))}
                                     type="text"
                                     className="akordy-pod-input akordy-pod-struna"
+                                    style={{ top: horniOkrajLinky(linkaIdx) }}
                                     value={linka.struna}
                                     maxLength={MAX_ZNAKU_STRUNA}
                                     autoCorrect="off"
@@ -815,21 +845,8 @@ export default function AkordovyMrizka({
                                     aria-label={`Struna, linka ${linkaIdx + 1}, řádek ${radekIdx + 1}, sekce ${sekceIdx + 1}`}
                                   />
                                 )}
-                                <input
-                                  ref={refProPod(podKlic(sekceIdx, radekIdx, linkaIdx, taktIdx))}
-                                  type="text"
-                                  className="akordy-pod-input"
-                                  value={linka.takty[taktIdx] ?? ''}
-                                  maxLength={MAX_ZNAKU_POD}
-                                  autoCorrect="off"
-                                  autoCapitalize="off"
-                                  spellCheck={false}
-                                  onChange={(e) => onUpravPod(sekceIdx, radekIdx, linkaIdx, taktIdx, e.target.value)}
-                                  onKeyDown={(e) => naKlavesuPod(e, sekceIdx, radekIdx, linkaIdx, taktIdx)}
-                                  aria-label={`Tab pod taktem ${taktIdx + 1}, linka ${linkaIdx + 1}, řádek ${radekIdx + 1}, sekce ${sekceIdx + 1}`}
-                                />
                                 {taktIdx === posledniTaktIdx && (
-                                  <span className="akordy-pod-akce">
+                                  <span className="akordy-pod-akce" style={{ top: horniOkrajLinky(linkaIdx) }}>
                                     <button
                                       type="button"
                                       onClick={() => onPosunLinku(sekceIdx, radekIdx, linkaIdx, -1)}
@@ -863,7 +880,7 @@ export default function AkordovyMrizka({
                                     </button>
                                   </span>
                                 )}
-                              </div>
+                              </Fragment>
                             ))}
                             {radek.pod && radek.pod.length < MAX_LINEK_POD && (
                               // Ve všech taktech kvůli zarovnání (takty se rovnají ke spodku),

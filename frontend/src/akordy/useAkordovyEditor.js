@@ -146,8 +146,8 @@ export function useAkordovyEditor(verzeId) {
   )
 
   const upravPod = useCallback(
-    (sekceIdx, radekIdx, linkaIdx, taktIdx, text) =>
-      upravRadek(sekceIdx, radekIdx, (r) => upravPodModel(r, linkaIdx, taktIdx, text)),
+    (sekceIdx, radekIdx, linkaIdx, taktIdx, dobaIdx, text) =>
+      upravRadek(sekceIdx, radekIdx, (r) => upravPodModel(r, linkaIdx, taktIdx, dobaIdx, text)),
     [upravRadek],
   )
 
