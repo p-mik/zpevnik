@@ -312,8 +312,8 @@ function Editor({ setlist, zpevnik }) {
             value={dotaz}
             onChange={(e) => setDotaz(e.target.value)}
             onKeyDown={enter}
-            placeholder="Číslo nebo název"
-            aria-label="Číslo nebo název"
+            placeholder="Číslo, název nebo interpret"
+            aria-label="Číslo, název nebo interpret"
           />
           <p className="setlist-poznamka" role="status">
             {poznamka}
