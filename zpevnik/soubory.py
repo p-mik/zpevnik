@@ -17,13 +17,14 @@ následek X-Accel-Redirect z Djanga. Proto ve vhostu nesmí vzniknout žádný
 """
 
 import os
+import re
 from urllib.parse import quote
 
 from django.conf import settings
 from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse
 
-from .models import VerzePisne
+from .models import PolozkaZpevniku, VerzePisne
 
 
 CACHE_CONTROL_SOUBORU = "private, no-cache"
@@ -44,10 +45,29 @@ def _hlavicka_disposition(nazev_k_zobrazeni, stahnout=False):
     bezpecny = nazev_k_zobrazeni or "noty.pdf"
     # filename* kvůli diakritice v názvech písní (RFC 5987).
     typ = "attachment" if stahnout else "inline"
-    return f"{typ}; filename*=UTF-8''{quote(bezpecny)}"
+    # safe="" — v hodnotě filename* nesmí zůstat ani lomítko.
+    return f"{typ}; filename*=UTF-8''{quote(bezpecny, safe='')}"
 
 
-def odpoved_se_souborem(verze, stahnout=False):
+def nazev_ke_stazeni(verze, zpevnik_id=None):
+    """„{kód} {název písně} – v{číslo}.pdf“. Kód platí jen v rámci zpěvníku;
+    bez zpěvníku (nebo když v něm píseň není) se vynechá."""
+    kod = None
+    if zpevnik_id and zpevnik_id.isdecimal():
+        kod = (
+            PolozkaZpevniku.objects.filter(zpevnik_id=int(zpevnik_id), pisen_id=verze.pisen_id)
+            .values_list("kod", flat=True)
+            .first()
+        )
+    casti = [f"{kod:03d}"] if kod is not None else []
+    casti.append(verze.pisen.nazev)
+    if verze.cislo is not None:
+        casti.append(f"– v{verze.cislo}")
+    # Znaky, které souborový systém v názvu nesnese („AC/DC“, „Proč?“).
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "-", " ".join(casti)) + ".pdf"
+
+
+def odpoved_se_souborem(verze, stahnout=False, zpevnik_id=None):
     """Odpověď, která nechá soubor poslat nginx.
 
     Cesta v X-Accel-Redirect se skládá **výhradně z hodnoty v databázi**
@@ -75,7 +95,10 @@ def odpoved_se_souborem(verze, stahnout=False):
         raise Http404("Neplatná cesta k souboru.")
 
     disposition = _hlavicka_disposition(
-        verze.puvodni_nazev_souboru or os.path.basename(nazev), stahnout
+        nazev_ke_stazeni(verze, zpevnik_id)
+        if stahnout
+        else verze.puvodni_nazev_souboru or os.path.basename(nazev),
+        stahnout,
     )
 
     if settings.X_ACCEL_REDIRECT:

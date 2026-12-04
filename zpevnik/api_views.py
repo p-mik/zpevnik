@@ -337,7 +337,11 @@ class VerzePisneViewSet(viewsets.ModelViewSet):
             # 404 místo 403 schválně: cizí personal verze nemá dát ani vědět,
             # že existuje.
             raise Http404("Verze nenalezena.")
-        return odpoved_se_souborem(verze, stahnout=request.query_params.get("stahnout") == "1")
+        return odpoved_se_souborem(
+            verze,
+            stahnout=request.query_params.get("stahnout") == "1",
+            zpevnik_id=request.query_params.get("z"),
+        )
 
 
 class SlozkaViewSet(viewsets.ModelViewSet):

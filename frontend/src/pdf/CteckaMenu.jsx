@@ -105,7 +105,7 @@ export default function CteckaMenu({
         <PanelSkupina nazev="Export">
           <a
             className="btn btn-secondary bocni-polozka"
-            href={`/api/verze-pisni/${currentVerze.id}/soubor/?stahnout=1`}
+            href={`/api/verze-pisni/${currentVerze.id}/soubor/?stahnout=1${zpevnikId ? `&z=${zpevnikId}` : ''}`}
             download
           >
             Stáhnout PDF

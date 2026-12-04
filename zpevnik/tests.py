@@ -5,6 +5,7 @@ import re
 import shutil
 import tempfile
 from io import StringIO
+from urllib.parse import unquote
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -503,6 +504,26 @@ class StahovaniSouboruTests(SouboroveTestyZaklad):
             self.assertEqual(stazeni.get("X-Accel-Redirect"), inline.get("X-Accel-Redirect"))
             zavri_soubor(inline)
             zavri_soubor(stazeni)
+
+    def test_nazev_stazeneho_souboru(self):
+        self.client.force_authenticate(self.bob)
+        pisen = Pisen.objects.create(nazev="Žízeň / proč?")
+        verze = self.nahraj(pisen, VerzePisne.STAV_CONFIRMED)
+        VerzePisne.objects.filter(pk=verze.pk).update(cislo=3)
+        zpevnik = Zpevnik.objects.create(nazev="S kódem")
+        jiny = Zpevnik.objects.create(nazev="Bez té písně")
+        PolozkaZpevniku.objects.create(zpevnik=zpevnik, pisen=pisen, kod=7)
+
+        def nazev(dotaz):
+            response = self.client.get(self.url(verze) + dotaz)
+            hlavicka = response["Content-Disposition"]
+            self.assertTrue(hlavicka.startswith("attachment; filename*=UTF-8''"), hlavicka)
+            self.assertTrue(hlavicka.isascii())
+            return unquote(hlavicka.split("''", 1)[1])
+
+        self.assertEqual(nazev(f"?stahnout=1&z={zpevnik.id}"), "007 Žízeň - proč- – v3.pdf")
+        for z in ("", f"&z={jiny.id}", "&z=abc"):
+            self.assertEqual(nazev("?stahnout=1" + z), "Žízeň - proč- – v3.pdf")
 
     def test_stahnout_nemeni_prava(self):
         url = self.url(self.personal_alice) + "?stahnout=1"
