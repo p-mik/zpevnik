@@ -301,7 +301,7 @@ function Editor({ setlist, zpevnik }) {
           <p className="setlist-soucet">{popisekPoctuPisni(polozky.length)}</p>
         </section>
 
-        <section aria-label="Přidat">
+        <section className="setlist-pridat" aria-label="Přidat">
           <h2 className="setlist-nadpis">Přidat</h2>
           <input
             type="text"

@@ -92,6 +92,17 @@
     align-items: start;
   }
 }
+/* Úzký displej: „Přidat“ nad setlistem; nabídka má vlastní scroll, ať celý
+   zpěvník neodsune setlist z dohledu. */
+@media (max-width: 1099.98px) {
+  .setlist-pridat {
+    order: -1;
+  }
+  .setlist-nabidka {
+    max-height: 35vh;
+    overflow-y: auto;
+  }
+}
 
 .setlist-nadpis {
   font-family: var(--font-display);

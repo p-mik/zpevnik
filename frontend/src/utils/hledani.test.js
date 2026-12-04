@@ -26,4 +26,11 @@ describe('filtrujPisne', () => {
     expect(ids('cechom')).toEqual([2])
     expect(ids('Andě')).toEqual([4])
   })
+
+  it('víc slov: každé zvlášť, sedět musí všechna', () => {
+    expect(ids('kryl andel')).toEqual([4])
+    expect(ids('  andel   kryl ')).toEqual([4])
+    expect(ids('20 reka')).toEqual([2])
+    expect(ids('andel cechomor')).toEqual([])
+  })
 })
