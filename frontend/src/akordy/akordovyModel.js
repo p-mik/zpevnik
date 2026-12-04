@@ -110,6 +110,21 @@ export function normalizujZapis(zapis) {
   return { ...zapis, sekce: zapis.sekce.map((s) => ({ ...s, radky: s.radky.map(normalizujRadek) })) }
 }
 
+// Ruční volba dělení řádků v PDF. Auto (`null`) klíč SMAŽE.
+export function nastavTaktuNaRadek(zapis, hodnota) {
+  if (!hodnota) {
+    const { pdf_taktu_na_radek: _zahozeno, ...zbytek } = zapis
+    return zbytek
+  }
+  return { ...zapis, pdf_taktu_na_radek: hodnota }
+}
+
+export function popisSazby(sazba) {
+  if (!sazba) return ''
+  const scale = sazba.scale.toFixed(2).replace('.', ',')
+  return `auto → ${sazba.taktu_na_radek} takty, scale ${scale}`
+}
+
 export function maObsahPod(pod) {
   return Boolean(pod?.some((l) => l.struna || l.takty.some((t) => t)))
 }

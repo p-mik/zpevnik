@@ -17,6 +17,7 @@ v PDF — ledaže by při 4 taktech na řádek vyšel scale dokumentu pod
 `MIN_SCALE_PRO_4_TAKTY`. Pak se CELÝ dokument (ať je mřížka v písni jednotná)
 sází po 2 taktech: každý řádek se rozdělí po dvou, lichý zbytek je kratší
 řádek. Jen v PDF — zápis ani editor se nemění (viz `rozvrzeni`).
+Automat jde přebít polem `pdf_taktu_na_radek` (4 = nikdy nedělit, 2 = vždy).
 
 ZAROVNÁNÍ DO MŘÍŽKY: šířka doby se neurčuje uvnitř taktu, ale pro každou
 POZICI doby v řádku (0-based, napříč VŠEMI takty toho řádku) — je to max
@@ -642,8 +643,9 @@ def _rozdel_polozky(polozky, po_taktech):
 
 
 def rozvrzeni(akordy):
-    """Jak se zápis vysází: `polozky`, `scale`, `taktu_na_radek` a
-    `scale_4_takty` (kolik by vyšlo bez dělení)."""
+    """Jak se zápis vysází: `polozky`, `scale`, `taktu_na_radek`,
+    `scale_4_takty` (kolik by vyšlo bez dělení) a `rucne` (počet taktů na řádek
+    určil `pdf_taktu_na_radek`, ne automat)."""
     _zaregistruj_fonty()
     dob = akordy["takt"]["dob"]
     sirka_obsahu = SIRKA_STRANKY - 2 * OKRAJ - SIRKA_GUTTERU
@@ -655,7 +657,13 @@ def rozvrzeni(akordy):
 
     taktu = POCET_TAKTU_NA_RADEK
     scale = scale_4_takty = scale_pro(polozky, taktu)
-    if scale_4_takty < MIN_SCALE_PRO_4_TAKTY:
+    volba = akordy.get("pdf_taktu_na_radek")
+    delit = (
+        volba == POCET_TAKTU_PRI_DELENI
+        if volba
+        else scale_4_takty < MIN_SCALE_PRO_4_TAKTY
+    )
+    if delit:
         taktu = POCET_TAKTU_PRI_DELENI
         polozky = _rozdel_polozky(polozky, taktu)
         scale = scale_pro(polozky, taktu)
@@ -664,6 +672,7 @@ def rozvrzeni(akordy):
         "scale": scale,
         "scale_4_takty": scale_4_takty,
         "taktu_na_radek": taktu,
+        "rucne": bool(volba),
     }
 
 

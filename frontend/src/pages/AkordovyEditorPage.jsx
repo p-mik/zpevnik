@@ -6,6 +6,7 @@ import { IkonaZpet } from '../akordy/AkordyIkony'
 import { jmenoSouboruExportu, jsonExportu, stahniText } from '../akordy/akordyExport'
 import AkordovyHlavicka from '../akordy/AkordovyHlavicka'
 import AkordovyMrizka from '../akordy/AkordovyMrizka'
+import { popisSazby } from '../akordy/akordovyModel'
 import LoadingState from '../components/LoadingState'
 import ErrorState from '../components/ErrorState'
 import '../components/ui.css'
@@ -35,6 +36,9 @@ export default function AkordovyEditorPage() {
   )
   const { data: song } = useApiResource(verze ? `/api/pisne/${verze.pisen}/` : null)
   const editor = useAkordovyEditor(verzeId)
+  const { data: sazba, reload: reloadSazbu } = useApiResource(
+    verze?.zdroj === 'akordy' ? `/api/verze-pisni/${verzeId}/sazba/` : null,
+  )
 
   useVarovaniPriOdchodu(editor.zmeneno)
 
@@ -56,7 +60,10 @@ export default function AkordovyEditorPage() {
 
   async function ulozit() {
     const ok = await editor.uloz()
-    if (ok) reloadVerze()
+    if (ok) {
+      reloadVerze()
+      reloadSazbu()
+    }
   }
 
   function exportovatJson() {
@@ -85,6 +92,10 @@ export default function AkordovyEditorPage() {
           sekce={editor.zapis.sekce}
           onZmenTakt={editor.nastavTakt}
           onZmenTempo={editor.nastavTempo}
+          taktuNaRadek={editor.zapis.pdf_taktu_na_radek ?? null}
+          // Automat se počítá z uloženého zápisu — u neuložených změn by lhal.
+          popisAuto={editor.zmeneno ? '' : popisSazby(sazba)}
+          onZmenTaktuNaRadek={editor.nastavTaktuNaRadek}
         />
       </div>
 

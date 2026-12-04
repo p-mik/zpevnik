@@ -21,6 +21,7 @@ import {
   smazLinku as smazLinkuModel,
   posunLinku as posunLinkuModel,
   normalizujZapis,
+  nastavTaktuNaRadek as nastavTaktuNaRadekModel,
   odeberTaktZeSekce,
   posunSekciVPoli,
   pridejTaktDoRadku,
@@ -87,6 +88,10 @@ export function useAkordovyEditor(verzeId) {
 
   const nastavTempo = useCallback((tempo) => {
     setZapis((prev) => ({ ...prev, tempo }))
+  }, [])
+
+  const nastavTaktuNaRadek = useCallback((hodnota) => {
+    setZapis((prev) => nastavTaktuNaRadekModel(prev, hodnota))
   }, [])
 
   // --- sekce ---
@@ -404,6 +409,7 @@ export function useAkordovyEditor(verzeId) {
     pridejVoltu,
     smazVoltu,
     uloz,
+    nastavTaktuNaRadek,
   }
 }
 

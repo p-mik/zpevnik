@@ -14,7 +14,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .akordy_pdf import vygeneruj_pdf
+from .akordy_pdf import rozvrzeni, vygeneruj_pdf
 from .import_musicxml import parsuj_musicxml
 from .import_pisni import proved_import
 from .models import (
@@ -316,6 +316,18 @@ class VerzePisneViewSet(viewsets.ModelViewSet):
         return Response(
             {"akordy": verze.akordy, "pocet_anotaci_ktere_mohly_ujet": pocet_anotaci}
         )
+
+    @action(detail=True, methods=["get"], url_path="sazba")
+    def sazba(self, request, pk=None):
+        """Jak by uložený zápis vysázel AUTOMAT (taktů na řádek a scale) —
+        editor to ukazuje u volby „Auto“. Ruční volba se tu schválně ignoruje."""
+        verze = get_object_or_404(VerzePisne, pk=pk)
+        if not smi_cist_verzi(request.user, verze):
+            raise Http404("Verze nenalezena.")
+        if verze.zdroj != VerzePisne.ZDROJ_AKORDY or not verze.akordy:
+            raise Http404("Tahle verze nemá akordový zápis.")
+        plan = rozvrzeni({**verze.akordy, "pdf_taktu_na_radek": None})
+        return Response({"taktu_na_radek": plan["taktu_na_radek"], "scale": plan["scale"]})
 
     @action(detail=True, methods=["get"], url_path="soubor")
     def soubor(self, request, pk=None):

@@ -291,6 +291,8 @@ class AkordovyZapisSerializer(serializers.Serializer):
     takt = TaktSerializer()
     tempo = serializers.IntegerField(min_value=20, max_value=400, required=False, allow_null=True)
     sekce = SekceSerializer(many=True, allow_empty=True)
+    # Ruční volba dělení řádků v PDF: chybí/null = auto (viz akordy_pdf.rozvrzeni).
+    pdf_taktu_na_radek = serializers.ChoiceField(choices=[2, 4], required=False, allow_null=True)
 
     def validate_sekce(self, value):
         if len(value) > MAX_SEKCI:

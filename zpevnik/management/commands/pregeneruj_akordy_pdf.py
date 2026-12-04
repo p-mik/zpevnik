@@ -13,8 +13,8 @@ bylo) a `upraveno` se nepřepisuje (jde o údržbu, ne o úpravu obsahu).
 Anotace jsou ve zlomcích stránky — při změně rozvržení mohou ujet, proto se
 u každé verze vypisuje jejich počet (napříč všemi vlastníky).
 
-U každé verze se vypíše i scale sazby a jestli se dělí na 2 takty na řádek
-(viz `akordy_pdf.rozvrzeni`).
+U každé verze se vypíše i scale sazby, jestli se dělí na 2 takty na řádek a
+jestli to určil automat, nebo ruční volba (viz `akordy_pdf.rozvrzeni`).
 
 Chyba jedné verze nesmí shodit ostatní: vypíše se a jede se dál, na konci
 je exit code 1, pokud něco selhalo.
@@ -32,11 +32,12 @@ def _popis_sazby(akordy):
         plan = rozvrzeni(akordy)
     except Exception:  # noqa: BLE001 — vadný zápis ohlásí až samotné generování
         return "scale ?"
+    rezim = "ručně" if plan["rucne"] else "auto"
     if plan["taktu_na_radek"] == 4:
-        return f"scale {plan['scale']:.3f}"
+        return f"scale {plan['scale']:.3f} · režim {rezim}"
     return (
         f"scale {plan['scale']:.3f} · dělí se na {plan['taktu_na_radek']} takty "
-        f"(se 4 takty {plan['scale_4_takty']:.3f})"
+        f"(se 4 takty {plan['scale_4_takty']:.3f}) · režim {rezim}"
     )
 
 

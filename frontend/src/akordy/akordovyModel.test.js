@@ -11,6 +11,8 @@ import {
   spojSeSPredchozi,
   voltyVRadku,
   zkontrolujVyberProVoltu,
+  nastavTaktuNaRadek,
+  popisSazby,
 } from './akordovyModel'
 
 // Pomocník: řádek se `n` takty výchozího taktu (obsah buněk je pro tyhle
@@ -593,5 +595,19 @@ describe('repeticeVRadku', () => {
 
     const druhyRadek = repeticeVRadku(sekce, 1)
     expect(druhyRadek[0]).toMatchObject({ odTaktLokalni: 0, doTaktLokalni: 1, kresliZacatek: false, kresliKonec: true })
+  })
+})
+
+describe('dělení řádků v PDF', () => {
+  test('2 a 4 se uloží, Auto klíč smaže', () => {
+    const zapis = { schema: 3, sekce: [] }
+    expect(nastavTaktuNaRadek(zapis, 2).pdf_taktu_na_radek).toBe(2)
+    expect(nastavTaktuNaRadek(zapis, 4).pdf_taktu_na_radek).toBe(4)
+    expect(nastavTaktuNaRadek({ ...zapis, pdf_taktu_na_radek: 2 }, null)).toEqual(zapis)
+  })
+
+  test('popis automatu', () => {
+    expect(popisSazby({ taktu_na_radek: 2, scale: 0.571 })).toBe('auto → 2 takty, scale 0,57')
+    expect(popisSazby(null)).toBe('')
   })
 })

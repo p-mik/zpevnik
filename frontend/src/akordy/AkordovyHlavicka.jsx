@@ -2,6 +2,12 @@ import { useState } from 'react'
 import { TAKTY_PRESETY, zpusobiZtratuZmenaVychozihoTaktu } from './akordovyModel'
 import './AkordovyHlavicka.css'
 
+const VOLBY_RADKU = [
+  { hodnota: null, popisek: 'Auto' },
+  { hodnota: 4, popisek: '4' },
+  { hodnota: 2, popisek: '2' },
+]
+
 // Takt a tempo — vykresluje se INLINE v pravé části hlavičky stránky (viz
 // AkordovyEditorPage), ne jako vlastní orámovaný blok (redesign, docs/
 // zadani_redesign_akordovy_zapis.md bod 1). Změna VÝCHOZÍHO taktu mění jen
@@ -9,7 +15,16 @@ import './AkordovyHlavicka.css'
 // — počet taktů se neměnní, takže repetice zůstávají beze změny.
 // Potvrzovací dialog se ptá JEN když by zúžení počtu dob zahodilo neprázdný
 // obsah (buňky se jinak jen doplní/ořežou zprava).
-export default function AkordovyHlavicka({ takt, tempo, sekce, onZmenTakt, onZmenTempo }) {
+export default function AkordovyHlavicka({
+  takt,
+  tempo,
+  sekce,
+  taktuNaRadek,
+  popisAuto,
+  onZmenTakt,
+  onZmenTempo,
+  onZmenTaktuNaRadek,
+}) {
   const [vlastniOtevreny, setVlastniOtevreny] = useState(false)
   const [vlastniDob, setVlastniDob] = useState(String(takt.dob))
   const [vlastniHodnota, setVlastniHodnota] = useState(String(takt.hodnota))
@@ -106,6 +121,28 @@ export default function AkordovyHlavicka({ takt, tempo, sekce, onZmenTakt, onZme
           placeholder="—"
           onChange={(e) => onZmenTempo(e.target.value === '' ? null : Number(e.target.value))}
         />
+      </div>
+
+      <div className="akordy-hlavicka-pole">
+        <span className="akordy-hlavicka-popisek">Řádek v PDF</span>
+        <div className="akordy-takt-presety" role="group" aria-label="Taktů na řádek v PDF">
+          {VOLBY_RADKU.map((v) => (
+            <button
+              key={v.popisek}
+              type="button"
+              className={`akordy-takt-preset${
+                taktuNaRadek === v.hodnota ? ' akordy-takt-preset-aktivni' : ''
+              }`}
+              onClick={() => onZmenTaktuNaRadek(v.hodnota)}
+              aria-pressed={taktuNaRadek === v.hodnota}
+            >
+              {v.popisek}
+            </button>
+          ))}
+        </div>
+        {taktuNaRadek === null && popisAuto && (
+          <span className="akordy-hlavicka-poznamka">{popisAuto}</span>
+        )}
       </div>
     </div>
   )

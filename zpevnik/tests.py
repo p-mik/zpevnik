@@ -2155,6 +2155,19 @@ class AkordyApiTests(TestCase):
         with self.verze_akordy.soubor.open("rb") as f:
             self.assertEqual(f.read(5), b"%PDF-")
 
+    def test_sazba_ukazuje_automat_i_pri_rucni_volbe(self):
+        url = f"/api/verze-pisni/{self.verze_akordy.id}/sazba/"
+        self.client.force_authenticate(self.alice)
+        response = self.client.put(
+            f"/api/verze-pisni/{self.verze_akordy.id}/akordy/",
+            {**self.zapis, "pdf_taktu_na_radek": 2},
+            format="json",
+        )
+        self.assertEqual(response.data["akordy"]["pdf_taktu_na_radek"], 2)
+        self.assertEqual(self.client.get(url).data, {"taktu_na_radek": 4, "scale": 1.0})
+        self.client.force_authenticate(self.bob)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_404_NOT_FOUND)
+
     def test_put_vraci_pocet_anotaci_ktere_mohly_ujet(self):
         Anotace.objects.create(
             verze_pisne=self.verze_akordy,
@@ -3027,6 +3040,13 @@ class PregenerujAkordyPdfTests(TestCase):
             out = StringIO()
             call_command("pregeneruj_akordy_pdf", *prepinac, stdout=out)
             self.assertIn("dělí se na 2 takty (se 4 takty 0.", out.getvalue())
+            self.assertIn("režim auto", out.getvalue())
+        VerzePisne.objects.filter(pk=self.verze.pk).update(
+            akordy={**_husty_zapis(), "pdf_taktu_na_radek": 4}
+        )
+        out = StringIO()
+        call_command("pregeneruj_akordy_pdf", stdout=out)
+        self.assertIn("režim ručně", out.getvalue())
 
     def test_provest_prepise_soubor_a_nechava_json(self):
         pred = self._obsah()
@@ -3408,3 +3428,39 @@ class ViceAkorduVBunceTests(TestCase):
         self.assertLess(x["/E"], x["G"])
         self.assertEqual(kruh.call_count, 1)
         self.assertGreater(kruh.call_args.args[1], x["G"])
+
+
+class RucniDeleniTests(TestCase):
+    def ridky(self):
+        data = _husty_zapis()
+        for takt in data["sekce"][0]["radky"][0]["takty"]:
+            takt["bunky"] = ["C", "", "", ""]
+        return data
+
+    def plan(self, data, **volba):
+        from zpevnik.akordy_pdf import rozvrzeni
+
+        plan = rozvrzeni({**data, **volba})
+        return plan["taktu_na_radek"], plan["rucne"]
+
+    def test_vsechny_tri_hodnoty(self):
+        husty, ridky = _husty_zapis(), self.ridky()
+        for volba in ({}, {"pdf_taktu_na_radek": None}):
+            self.assertEqual(self.plan(husty, **volba), (2, False))
+            self.assertEqual(self.plan(ridky, **volba), (4, False))
+        self.assertEqual(self.plan(husty, pdf_taktu_na_radek=4), (4, True))
+        self.assertEqual(self.plan(ridky, pdf_taktu_na_radek=2), (2, True))
+
+    def test_serializer_pusti_jen_null_2_4(self):
+        from zpevnik.serializers import AkordovyZapisSerializer
+
+        for hodnota in (None, 2, 4):
+            s = AkordovyZapisSerializer(data={**_husty_zapis(), "pdf_taktu_na_radek": hodnota})
+            self.assertTrue(s.is_valid(), s.errors)
+            self.assertEqual(s.validated_data["pdf_taktu_na_radek"], hodnota)
+        bez = AkordovyZapisSerializer(data=_husty_zapis())
+        self.assertTrue(bez.is_valid(), bez.errors)
+        self.assertNotIn("pdf_taktu_na_radek", bez.validated_data)
+        for hodnota in (0, 1, 3, 8, "x", True):
+            s = AkordovyZapisSerializer(data={**_husty_zapis(), "pdf_taktu_na_radek": hodnota})
+            self.assertFalse(s.is_valid(), hodnota)
