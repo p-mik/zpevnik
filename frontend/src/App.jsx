@@ -9,7 +9,7 @@ import SongDetailPage from './pages/SongDetailPage'
 import FoldersPage from './pages/FoldersPage'
 import SongbookPage from './pages/SongbookPage'
 import ZpevnikyPage from './pages/ZpevnikyPage'
-import SetlistsPlaceholderPage from './pages/SetlistsPlaceholderPage'
+import SetlistPage from './pages/SetlistPage'
 import PublicSongbookPage from './pages/PublicSongbookPage'
 import NotFoundPage from './pages/NotFoundPage'
 
@@ -56,7 +56,8 @@ export default function App() {
             <Route path="/zpevniky/:zpevnikId/nova-pisen-akordy" element={<NovaPisenZAkordyPage />} />
             <Route path="/pisne/nova-pisen-akordy" element={<NovaPisenZAkordyPage />} />
             <Route path="/verze-pisni/:verzeId/akordy" element={<AkordovyEditorPage />} />
-            <Route path="/setlisty" element={<SetlistsPlaceholderPage />} />
+            <Route path="/zpevniky/:id/setlisty/:setlistId" element={<SetlistPage />} />
+            <Route path="/setlisty" element={<Navigate to="/zpevniky" replace />} />
             <Route path="/import" element={<ImportPage />} />
           </Route>
 

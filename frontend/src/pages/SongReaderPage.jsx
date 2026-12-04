@@ -6,7 +6,9 @@ import { resolveVerze } from '../pdf/resolveVerze'
 import { useSongNavigationFromList } from '../pdf/useSongNavigation'
 import { useSirokyDisplej } from '../hooks/useMediaQuery'
 import { useAuth } from '../auth/AuthContext'
-import { cestaCtecky, cestaEditoru } from '../utils/navigace'
+import { cestaCtecky, cestaEditoru, cestaSetlistu, cestaStage } from '../utils/navigace'
+import { useSetlist } from '../pdf/useSetlist'
+import PanelSetlistu from '../pdf/PanelSetlistu'
 import { popisekVerze, rezimUpravy, viditelneVerze } from '../pdf/verzePopisky'
 import { useZpevnikKontext } from '../pdf/useZpevnikKontext'
 import { useAnotace, useVarovaniPriOdchodu } from '../pdf/useAnotace'
@@ -42,7 +44,11 @@ export default function SongReaderPage() {
     return <Navigate to="/prihlaseni" replace state={{ from: auth.from }} />
   }
 
-  if (loading) return <LoadingState label="Načítám píseň…" />
+  // Po přechodu na jinou píseň je jeden render ještě se starou — ta by se
+  // spárovala s novým `i` ze setlistu.
+  if (loading || (song && String(song.id) !== String(id))) {
+    return <LoadingState label="Načítám píseň…" />
+  }
   if (error) {
     return (
       <ErrorState
@@ -61,11 +67,13 @@ export default function SongReaderPage() {
       reload={reload}
       sessionLost={auth.sessionLost}
       pozadovanaVerze={Number(searchParams.get('verze'))}
+      setlistId={searchParams.get('s')}
+      pozice={searchParams.get('i')}
     />
   )
 }
 
-function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
+function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze, setlistId, pozice }) {
   const navigate = useNavigate()
   const { user } = useAuth()
   const siroky = useSirokyDisplej()
@@ -73,7 +81,17 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
   const { zpevnikId, potrebaVolby, volby, zvolZpevnik } = useZpevnikKontext(song)
   const { data: zpevnik } = useApiResource(zpevnikId ? `/api/zpevniky/${zpevnikId}/` : null)
   const kod = kodVeZpevniku(song, zpevnikId)
-  const { prevSong, nextSong } = useSongNavigationFromList(zpevnik?.pisne, kod)
+  const podleKodu = useSongNavigationFromList(zpevnik?.pisne, kod)
+  const hrani = useSetlist(setlistId, song.id, pozice)
+  const bezSetlistu = !hrani.aktivni && !hrani.ceka
+  const prevSong = hrani.aktivni ? hrani.predchozi : bezSetlistu ? podleKodu.prevSong : null
+  const nextSong = hrani.aktivni ? hrani.dalsi : bezSetlistu ? podleKodu.nextSong : null
+  // Parametry, které se nesou přes Upravit, verze a stage.
+  const kontext = {
+    z: zpevnikId,
+    s: bezSetlistu ? null : setlistId,
+    i: hrani.aktivni ? hrani.index : pozice,
+  }
 
   // Cizí osobní verze se ne-adminovi vůbec nenabízejí.
   const verze = viditelneVerze(song.verze, user)
@@ -101,6 +119,8 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
 
   const vybrany = anotace.objekty.find((o) => o.id === vybranyId) || null
   const hrefPisne = (pisen) => cestaCtecky(pisen.id, { z: zpevnikId })
+  const hrefPolozky = (p, i) => cestaCtecky(p.pisen, { z: zpevnikId, s: setlistId, i })
+  const hrefSouseda = (p) => (hrani.aktivni ? hrefPolozky(p, p.i) : hrefPisne(p))
   const rezim = unavailableMessage ? null : rezimUpravy(currentVerze, user, siroky)
 
   function prepniNaVerzi(verzeId) {
@@ -120,7 +140,7 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
 
   function upravit() {
     if (rezim === 'editor') {
-      const zpet = cestaCtecky(song.id, { z: zpevnikId, verze: currentVerze.id })
+      const zpet = cestaCtecky(song.id, { ...kontext, verze: currentVerze.id })
       navigate(cestaEditoru(currentVerze.id, zpet))
     } else {
       setRezimUprav(true)
@@ -160,6 +180,8 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
   const zpevnikHref = zpevnikId ? `/zpevniky/${zpevnikId}` : '/zpevniky'
   const poradi = zpevnik ? zpevnik.pisne.findIndex((p) => p.id === song.id) : -1
 
+  const setlistHref = hrani.aktivni ? cestaSetlistu(hrani.setlist.zpevnik, hrani.setlist.id) : null
+
   const lista = rezimUprav ? (
     <ListaUprav
       popisek={popisekVerze(currentVerze, user)}
@@ -169,8 +191,12 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
     />
   ) : (
     <CteckaLista
-      zpetHref={zpevnikHref}
-      zpetLabel={zarazeniVeZpevniku(song, zpevnikId)?.zpevnik_nazev || 'Zpěvníky'}
+      zpetHref={setlistHref || zpevnikHref}
+      zpetLabel={
+        hrani.aktivni
+          ? hrani.setlist.nazev
+          : zarazeniVeZpevniku(song, zpevnikId)?.zpevnik_nazev || 'Zpěvníky'
+      }
       codeLabel={formatKod(kod)}
       title={song.nazev}
       subtitle={song.interpret}
@@ -180,9 +206,7 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
       onVerze={prepniNaVerzi}
       onUpravit={rezim ? upravit : undefined}
       stageHref={
-        currentVerze
-          ? `/pisne/${song.id}/stage?verze=${currentVerze.id}${zpevnikId ? `&z=${zpevnikId}` : ''}`
-          : undefined
+        currentVerze ? cestaStage(song.id, { ...kontext, verze: currentVerze.id }) : undefined
       }
       onMenu={() => setMenu(true)}
       zpevnikId={zpevnikId}
@@ -197,19 +221,31 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
         pdfPath={currentVerze ? `/api/verze-pisni/${currentVerze.id}/soubor/` : null}
         unavailableTitle={unavailableTitle}
         unavailableMessage={unavailableMessage}
-        backHref={zpevnikHref}
+        backHref={setlistHref || zpevnikHref}
         topbar={lista}
+        // Přídavek hned po sobě = stejné PDF, jiná pozice; začíná od 1. strany.
+        klicPozice={hrani.index}
+        listovatBezNot={hrani.aktivni}
+        notice={hrani.hlaska}
         // Při úpravách se neodskakuje na jinou píseň — rozdělané by zmizelo.
         sidePanel={
-          siroky && zpevnik && !rezimUprav ? (
+          !siroky || rezimUprav ? null : hrani.aktivni ? (
+            <PanelSetlistu setlist={hrani.setlist} index={hrani.index} hrefFor={hrefPolozky} />
+          ) : zpevnik && bezSetlistu ? (
             <PanelPisni zpevnik={zpevnik} currentSongId={song.id} hrefFor={hrefPisne} />
           ) : null
         }
-        position={poradi >= 0 ? `${poradi + 1} / ${zpevnik.pisne.length} v ${zpevnik.nazev}` : undefined}
+        position={
+          hrani.aktivni
+            ? `${hrani.pozice} · ${hrani.setlist.nazev}`
+            : poradi >= 0
+              ? `${poradi + 1} / ${zpevnik.pisne.length} v ${zpevnik.nazev}`
+              : undefined
+        }
         prevSongLabel={prevSong ? formatKod(prevSong.kod) : undefined}
         nextSongLabel={nextSong ? formatKod(nextSong.kod) : undefined}
-        prevSongHref={!rezimUprav && prevSong ? hrefPisne(prevSong) : undefined}
-        nextSongHref={!rezimUprav && nextSong ? hrefPisne(nextSong) : undefined}
+        prevSongHref={!rezimUprav && prevSong ? hrefSouseda(prevSong) : undefined}
+        nextSongHref={!rezimUprav && nextSong ? hrefSouseda(nextSong) : undefined}
         sessionBanner={sessionLost}
         annotationBar={
           rezimUprav ? (
@@ -265,6 +301,7 @@ function CtenaPisen({ song, reload, sessionLost, pozadovanaVerze }) {
           verze={verze}
           currentVerze={currentVerze}
           zpevnikId={zpevnikId}
+          kontext={kontext}
           onVerze={prepniNaVerzi}
           onNahrano={(verzeId) => {
             // Pořadí: nejdřív URL, pak načtení písně — výběr verzí novou

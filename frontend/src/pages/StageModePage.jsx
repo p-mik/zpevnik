@@ -10,7 +10,8 @@ import StageView from '../pdf/StageView'
 import AnnotationLayer from '../pdf/AnnotationLayer'
 import ZpevnikVolba from '../pdf/ZpevnikVolba'
 import LoadingState from '../components/LoadingState'
-import { cestaCtecky } from '../utils/navigace'
+import { cestaCtecky, cestaStage } from '../utils/navigace'
+import { useSetlist } from '../pdf/useSetlist'
 import '../pdf/StageView.css'
 
 // Kód je vlastnost zařazení do KONKRÉTNÍHO zpěvníku (viz kodVeZpevniku.js) —
@@ -27,6 +28,8 @@ export default function StageModePage() {
   const backHref = cestaCtecky(id, {
     z: searchParams.get('z'),
     verze: searchParams.get('verze'),
+    s: searchParams.get('s'),
+    i: searchParams.get('i'),
   })
 
   const { data: song, loading, error } = useApiResource(
@@ -36,7 +39,7 @@ export default function StageModePage() {
   if (auth.status === 'loading') return <LoadingState label="Ověřuji přihlášení…" />
   if (auth.status === 'redirect') return <Navigate to="/prihlaseni" replace state={{ from: auth.from }} />
 
-  if (loading) {
+  if (loading || (song && String(song.id) !== String(id))) {
     return (
       <div className="stage-root stage-root-static">
         <span className="stage-loading">Načítám píseň…</span>
@@ -66,13 +69,17 @@ export default function StageModePage() {
       backHref={backHref}
       sessionLost={auth.sessionLost}
       pozadovanaVerze={Number(searchParams.get('verze'))}
+      setlistId={searchParams.get('s')}
+      pozice={searchParams.get('i')}
     />
   )
 }
 
-function HranaPisen({ song, backHref, sessionLost, pozadovanaVerze }) {
+function HranaPisen({ song, backHref, sessionLost, pozadovanaVerze, setlistId, pozice }) {
   const { zpevnikId, potrebaVolby, volby, zvolZpevnik } = useZpevnikKontext(song)
-  const { prevSong, nextSong } = useSongNavigation(String(song.id), zpevnikId)
+  const podleKodu = useSongNavigation(String(song.id), zpevnikId)
+  const hrani = useSetlist(setlistId, song.id, pozice)
+  const bezSetlistu = !hrani.aktivni && !hrani.ceka
   const { currentVerze, unavailableTitle, unavailableMessage } = resolveVerze(
     song,
     pozadovanaVerze,
@@ -80,7 +87,15 @@ function HranaPisen({ song, backHref, sessionLost, pozadovanaVerze }) {
   // Na pódiu se jen čte — žádné úpravy, žádné úchyty.
   const anotace = useAnotace(currentVerze?.id)
 
-  const zSuffix = zpevnikId ? `?z=${zpevnikId}` : ''
+  const hrefPisne = (pisen) => cestaStage(pisen.id, { z: zpevnikId })
+  const hrefSouseda = (podleSetlistu, podleZpevniku) => {
+    if (hrani.aktivni) {
+      return podleSetlistu
+        ? cestaStage(podleSetlistu.pisen, { z: zpevnikId, s: setlistId, i: podleSetlistu.i })
+        : undefined
+    }
+    return bezSetlistu && podleZpevniku ? hrefPisne(podleZpevniku) : undefined
+  }
 
   // Píseň je ve víc zpěvnících a žádný nebyl použitý naposled v týhle relaci
   // — na pódiu obzvlášť nesmí hádat, tak nechá napřed vybrat (viz
@@ -105,11 +120,19 @@ function HranaPisen({ song, backHref, sessionLost, pozadovanaVerze }) {
       codeLabel={formatKod(kodVeZpevniku(song, zpevnikId))}
       zpevnikLabel={zarazeniVeZpevniku(song, zpevnikId)?.zpevnik_nazev}
       zpevnikId={zpevnikId}
-      exitHref={cestaCtecky(song.id, { z: zpevnikId, verze: currentVerze?.id })}
+      exitHref={cestaCtecky(song.id, {
+        z: zpevnikId,
+        verze: currentVerze?.id,
+        s: bezSetlistu ? null : setlistId,
+        i: hrani.aktivni ? hrani.index : pozice,
+      })}
+      klicPozice={hrani.index}
+      setlistPozice={hrani.aktivni ? hrani.pozice : undefined}
+      notice={hrani.hlaska}
       sessionLost={sessionLost}
-      prevSongHref={prevSong ? `/pisne/${prevSong.id}/stage${zSuffix}` : undefined}
-      nextSongHref={nextSong ? `/pisne/${nextSong.id}/stage${zSuffix}` : undefined}
-      pickerHrefFor={(pisen) => `/pisne/${pisen.id}/stage${zSuffix}`}
+      prevSongHref={hrefSouseda(hrani.predchozi, podleKodu.prevSong)}
+      nextSongHref={hrefSouseda(hrani.dalsi, podleKodu.nextSong)}
+      pickerHrefFor={hrefPisne}
       currentSongId={song.id}
       renderOverlay={(strana) => (
         <AnnotationLayer

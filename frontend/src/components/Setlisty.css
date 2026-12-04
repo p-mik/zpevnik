@@ -1,0 +1,131 @@
+/* Seznam setlistů (záložka zpěvníku) a editor setlistu. */
+.setlist-novy-btn {
+  margin-bottom: var(--space-4);
+}
+
+.setlist-novy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.setlist-novy-nazev {
+  flex: 1 1 220px;
+}
+
+.setlist-seznam,
+.setlist-polozky {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: var(--border-w) solid var(--app-ink);
+  border-top: none;
+}
+
+.setlist-radek,
+.setlist-polozka {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-top: var(--border-w) solid var(--app-ink);
+  padding: var(--space-3);
+}
+
+.setlist-radek-odkaz {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-min);
+  color: inherit;
+  text-decoration: none;
+}
+.setlist-radek-nazev,
+.setlist-pisen {
+  display: block;
+  font-weight: 600;
+}
+.setlist-radek-meta,
+.setlist-interpret {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--app-ink-70);
+}
+
+.setlist-hrat {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.setlist-lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.setlist-zpet {
+  margin-bottom: 0;
+  min-height: var(--touch-min);
+}
+.setlist-lista .setlist-nazev {
+  flex: 1 1 200px;
+  width: auto;
+  font-weight: 600;
+}
+.setlist-lista .setlist-datum {
+  width: auto;
+}
+.setlist-stav {
+  font-size: var(--text-sm);
+  color: var(--app-ink-70);
+}
+
+.setlist-sloupce {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+@media (min-width: 1100px) {
+  .setlist-sloupce {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.setlist-nadpis {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  margin: 0 0 var(--space-3);
+}
+
+.setlist-cislo {
+  min-width: 2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.setlist-titul {
+  flex: 1;
+  min-width: 0;
+}
+.setlist-akce {
+  min-width: var(--touch-min);
+  padding: 0;
+  flex-shrink: 0;
+}
+.setlist-mimo,
+.setlist-chyba {
+  color: var(--app-primary);
+  font-size: var(--text-sm);
+}
+.setlist-soucet,
+.setlist-prazdny,
+.setlist-poznamka {
+  color: var(--app-ink-70);
+  font-size: var(--text-sm);
+}
+.setlist-poznamka {
+  min-height: 1.5em;
+  margin: var(--space-2) 0;
+}

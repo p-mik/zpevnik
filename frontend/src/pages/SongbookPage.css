@@ -59,10 +59,6 @@
   margin-bottom: var(--space-4);
 }
 
-.songbook-pripravujeme {
-  color: var(--app-ink-70);
-}
-
 .songbook-verejny {
   font-size: var(--text-sm);
   overflow-wrap: anywhere;

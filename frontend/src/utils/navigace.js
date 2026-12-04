@@ -1,12 +1,22 @@
 // Sestavování cest mezi zpěvníkem, čtečkou a editorem na jednom místě.
 
-export function cestaCtecky(pisenId, { z, verze } = {}) {
+// `s` = setlist, `i` = pozice v něm od 0 (píseň v něm smí být víckrát).
+function cestaPisne(pisenId, rezim, { z, verze, s, i } = {}) {
   const params = new URLSearchParams()
   if (z) params.set('z', String(z))
   if (verze) params.set('verze', String(verze))
+  if (s) {
+    params.set('s', String(s))
+    if (i != null) params.set('i', String(i))
+  }
   const dotaz = params.toString()
-  return `/pisne/${pisenId}/ctecka${dotaz ? `?${dotaz}` : ''}`
+  return `/pisne/${pisenId}/${rezim}${dotaz ? `?${dotaz}` : ''}`
 }
+
+export const cestaCtecky = (pisenId, parametry) => cestaPisne(pisenId, 'ctecka', parametry)
+export const cestaStage = (pisenId, parametry) => cestaPisne(pisenId, 'stage', parametry)
+export const cestaSetlistu = (zpevnikId, setlistId) =>
+  `/zpevniky/${zpevnikId}/setlisty/${setlistId}`
 
 export function cestaEditoru(verzeId, zpet) {
   return `/verze-pisni/${verzeId}/akordy${zpet ? `?zpet=${encodeURIComponent(zpet)}` : ''}`

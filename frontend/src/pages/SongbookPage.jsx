@@ -6,7 +6,9 @@ import { useAuth } from '../auth/AuthContext'
 import { api } from '../api/client'
 import { extractErrorMessage } from '../api/errors'
 import { filtrujPisne } from '../utils/hledani'
+import { nactiStav, ulozStav } from '../utils/stavZpevniku'
 import SongRow, { SongList } from '../components/SongRow'
+import SeznamSetlistu from '../components/SeznamSetlistu'
 import BocniPanel from '../components/BocniPanel'
 import LoadingState from '../components/LoadingState'
 import ErrorState from '../components/ErrorState'
@@ -14,25 +16,6 @@ import EmptyState from '../components/EmptyState'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import '../components/ui.css'
 import './SongbookPage.css'
-
-// Hledaný text a scroll přežijí odskok do čtečky (per zpěvník, per relace).
-const klicStavu = (id) => `zpevnik:seznam:${id}`
-
-function nactiStav(id) {
-  try {
-    return JSON.parse(sessionStorage.getItem(klicStavu(id))) || {}
-  } catch {
-    return {}
-  }
-}
-
-function ulozStav(id, stav) {
-  try {
-    sessionStorage.setItem(klicStavu(id), JSON.stringify(stav))
-  } catch {
-    // zakázané úložiště — stav se prostě nezapamatuje
-  }
-}
 
 export default function SongbookPage() {
   const { id } = useParams()
@@ -48,7 +31,7 @@ function Zpevnik({ id }) {
 
   const [ulozeny] = useState(() => nactiStav(id))
   const [dotaz, setDotaz] = useState(ulozeny.dotaz || '')
-  const [zalozka, setZalozka] = useState('pisne')
+  const [zalozka, setZalozka] = useState(ulozeny.zalozka || 'pisne')
   const [menu, setMenu] = useState(false)
   const scrollObnoven = useRef(false)
 
@@ -166,6 +149,9 @@ function Zpevnik({ id }) {
               {nahledMazani.pisni_zmizi === 1 ? 'píseň, která je' : 'písní, které jsou'} jen v
               tomhle zpěvníku (i s verzemi, soubory a poznámkami)
             </li>
+            {nahledMazani.setlisty_zpevniku > 0 && (
+              <li>setlisty tohohle zpěvníku: {nahledMazani.setlisty_zpevniku}</li>
+            )}
             {nahledMazani.setlisty > 0 && (
               <li>
                 položky z těchhle písní v {nahledMazani.setlisty}{' '}
@@ -194,7 +180,10 @@ function Zpevnik({ id }) {
             role="tab"
             aria-selected={zalozka === klic}
             className={`songbook-zalozka${zalozka === klic ? ' songbook-zalozka-aktivni' : ''}`}
-            onClick={() => setZalozka(klic)}
+            onClick={() => {
+              setZalozka(klic)
+              ulozStav(id, { zalozka: klic })
+            }}
           >
             {popisek}
           </button>
@@ -202,7 +191,7 @@ function Zpevnik({ id }) {
       </div>
 
       {zalozka === 'setlisty' ? (
-        <p className="songbook-pripravujeme">Setlisty připravujeme.</p>
+        <SeznamSetlistu zpevnikId={id} />
       ) : zpevnik.pisne.length === 0 ? (
         <EmptyState
           title="Tenhle zpěvník zatím nemá žádné písně"
@@ -229,7 +218,7 @@ function Zpevnik({ id }) {
               actionLabel="Vymazat hledání"
               onAction={() => {
                 setDotaz('')
-                ulozStav(id, {})
+                ulozStav(id, { dotaz: '', scroll: 0 })
               }}
             />
           ) : (

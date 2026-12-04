@@ -35,6 +35,9 @@ export default function StageView({
   pickerHrefFor,
   currentSongId,
   renderOverlay,
+  klicPozice,
+  setlistPozice,
+  notice,
 }) {
   const navigate = useNavigate()
   const containerRef = useRef(null)
@@ -56,12 +59,12 @@ export default function StageView({
 
   useEffect(() => {
     setPage(1)
-  }, [pdfPath])
+  }, [pdfPath, klicPozice])
 
   // Nová píseň / stránka začíná nahoře.
   useEffect(() => {
     if (containerRef.current) containerRef.current.scrollTop = 0
-  }, [pdfPath, page])
+  }, [pdfPath, page, klicPozice])
 
   // Přechod dole, dokud je pod viditelnou částí co ukázat. Canvas se vkládá
   // do DOM mimo React (PdfPageCanvas), proto MutationObserver.
@@ -169,6 +172,12 @@ export default function StageView({
     onDown: goDown,
     enabled: Boolean(pdfDoc) && !unavailableMessage,
   })
+  // Píseň bez not uprostřed setlistu — pedál musí umět jít dál.
+  usePagingKeys({
+    onPrev: () => prevSongHref && navigate(prevSongHref),
+    onNext: () => nextSongHref && navigate(nextSongHref),
+    enabled: Boolean(unavailableMessage && setlistPozice),
+  })
 
   function bodDotyku(e) {
     return { x: e.clientX, y: e.clientY, scrollTop: e.currentTarget.scrollTop }
@@ -190,6 +199,21 @@ export default function StageView({
         <div className="stage-unavailable">
           <h2>{unavailableTitle}</h2>
           <p>{unavailableMessage}</p>
+          {setlistPozice && (
+            <p>
+              {setlistPozice}{' '}
+              {prevSongHref && (
+                <Link to={prevSongHref} className="stage-btn">
+                  ‹ Předchozí
+                </Link>
+              )}{' '}
+              {nextSongHref && (
+                <Link to={nextSongHref} className="stage-btn">
+                  Další ›
+                </Link>
+              )}
+            </p>
+          )}
           <Link to={exitHref} className="stage-btn">
             Zpět
           </Link>
@@ -276,10 +300,14 @@ export default function StageView({
           </p>
         )}
 
+        {notice && <p className="stage-session-banner">{notice}</p>}
+
         {pdfDoc && numPages > 0 && (
           <div className="stage-overlay-bottom">
             <span className="stage-page-count">
-              {page} / {numPages}
+              {setlistPozice
+                ? `${setlistPozice}${numPages > 1 ? ` · str. ${page}/${numPages}` : ''}`
+                : `${page} / ${numPages}`}
             </span>
           </div>
         )}

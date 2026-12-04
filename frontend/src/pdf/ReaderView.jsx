@@ -41,6 +41,10 @@ export default function ReaderView({
   topbar,
   sidePanel,
   position,
+  klicPozice,
+  // Setlist: píseň bez not nesmí být slepá ulička.
+  listovatBezNot,
+  notice,
   prevSongLabel = 'Předchozí píseň',
   nextSongLabel = 'Další píseň',
 }) {
@@ -58,7 +62,7 @@ export default function ReaderView({
   // Nová píseň/verze -> zpátky na první stránku.
   useEffect(() => {
     setPage(1)
-  }, [pdfPath])
+  }, [pdfPath, klicPozice])
 
   // Každá nová stránka začíná na 100 % — přiblížení z předešlé by na jiné
   // stránce neznamenalo nic rozumného (viz jednostránkový canvas níž).
@@ -85,7 +89,11 @@ export default function ReaderView({
     else if (nextSongHref) navigate(nextSongHref)
   }
 
-  usePagingKeys({ onPrev: goPrev, onNext: goNext, enabled: Boolean(pdfDoc) && !unavailableMessage })
+  usePagingKeys({
+    onPrev: unavailableMessage ? () => prevSongHref && navigate(prevSongHref) : goPrev,
+    onNext: unavailableMessage ? () => nextSongHref && navigate(nextSongHref) : goNext,
+    enabled: unavailableMessage ? Boolean(listovatBezNot) : Boolean(pdfDoc),
+  })
 
   if (unavailableMessage) {
     return (
@@ -101,6 +109,17 @@ export default function ReaderView({
           />
         )}
         <EmptyState title={unavailableTitle || 'Bez not'} description={unavailableMessage} actionLabel="Zpět" actionHref={backHref} />
+        {listovatBezNot && (
+          <footer className="reader-pagebar">
+            <button type="button" className="btn reader-page-btn" disabled={!prevSongHref} onClick={() => navigate(prevSongHref)}>
+              ‹ {prevSongLabel}
+            </button>
+            <span className="reader-page-count">{position}</span>
+            <button type="button" className="btn reader-page-btn" disabled={!nextSongHref} onClick={() => navigate(nextSongHref)}>
+              {nextSongLabel} ›
+            </button>
+          </footer>
+        )}
       </div>
     )
   }
@@ -129,6 +148,12 @@ export default function ReaderView({
       {sidePanel}
       <div className="reader-hlavni">
       {annotationBar}
+
+      {notice && (
+        <div className="toast-error reader-banner" role="status">
+          {notice}
+        </div>
+      )}
 
       {sessionBanner && (
         <div className="toast-error reader-banner" role="status">

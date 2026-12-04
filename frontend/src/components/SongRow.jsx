@@ -12,15 +12,20 @@ import './SongRow.css'
 // zpěvníkem SCOPENÉHO seznamu (SongbookPage). V plochém seznamu napříč vším
 // (SongListPage, SongQuickPicker) `song.kod` chybí a odznak se prostě
 // nevykreslí, místo aby ukázal nesmyslné "undefined".
-export default function SongRow({ song, zpevnikId, href, current = false, stitky = false }) {
+export default function SongRow({ song, zpevnikId, href, current = false, stitky = false, poradi, onVybrat }) {
+  // `onVybrat` = řádek nikam nevede, jen se vybírá (editor setlistu).
+  const Obal = onVybrat ? 'button' : Link
+  const vlastnosti = onVybrat
+    ? { type: 'button', onClick: onVybrat }
+    : {
+        to: href ?? `/pisne/${song.id}/ctecka${zpevnikId ? `?z=${zpevnikId}` : ''}`,
+        'aria-current': current ? 'page' : undefined,
+      }
   return (
     <li>
-      <Link
-        className={`song-row${current ? ' song-row-current' : ''}`}
-        to={href ?? `/pisne/${song.id}/ctecka${zpevnikId ? `?z=${zpevnikId}` : ''}`}
-        aria-current={current ? 'page' : undefined}
-      >
+      <Obal className={`song-row${current ? ' song-row-current' : ''}`} {...vlastnosti}>
         <div className="song-row-inner">
+          {poradi != null && <span className="song-row-poradi">{poradi}.</span>}
           {song.kod != null && (
             <span className="code-chip">{String(song.kod).padStart(3, '0')}</span>
           )}
@@ -35,7 +40,7 @@ export default function SongRow({ song, zpevnikId, href, current = false, stitky
             </span>
           )}
         </div>
-      </Link>
+      </Obal>
     </li>
   )
 }

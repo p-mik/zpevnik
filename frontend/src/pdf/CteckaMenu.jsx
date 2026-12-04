@@ -13,6 +13,7 @@ export default function CteckaMenu({
   verze,
   currentVerze,
   zpevnikId,
+  kontext,
   onVerze,
   onNahrano,
   onClose,
@@ -30,7 +31,7 @@ export default function CteckaMenu({
     try {
       const nova = await posli()
       zahodBlob(`/api/verze-pisni/${nova.id}/soubor/`)
-      navigate(cestaEditoru(nova.id, cestaCtecky(song.id, { z: zpevnikId, verze: nova.id })))
+      navigate(cestaEditoru(nova.id, cestaCtecky(song.id, { ...kontext, verze: nova.id })))
     } catch (err) {
       setChyba(extractErrorMessage(err, hlaska))
       setPracuji(null)
