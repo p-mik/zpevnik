@@ -195,7 +195,13 @@ class VerzePisneViewSet(viewsets.ModelViewSet):
     filterset_fields = ["pisen", "stav", "vlastnik"]
 
     def get_queryset(self):
-        return VerzePisne.objects.select_related("pisen", "vlastnik")
+        verze = VerzePisne.objects.select_related("pisen", "vlastnik")
+        user = self.request.user
+        # Jen čtení: cizí osobní verze v seznamu ani detailu není (viz
+        # smi_cist_verzi). Zápis dál odmítá VerzePisnePermission s 403.
+        if self.request.method in permissions.SAFE_METHODS and not user.is_staff:
+            verze = verze.exclude(Q(stav=VerzePisne.STAV_PERSONAL) & ~Q(vlastnik_id=user.id))
+        return verze
 
     def perform_create(self, serializer):
         user = self.request.user

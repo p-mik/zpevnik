@@ -610,6 +610,42 @@ class StahovaniSouboruTests(SouboroveTestyZaklad):
             self.assertNotIn("..", response["X-Accel-Redirect"])
 
 
+class OsobniVerzeVApiTests(SouboroveTestyZaklad):
+    """API nesmí prozradit ani metadata cizí osobní verze."""
+
+    def setUp(self):
+        super().setUp()
+        self.pisen = Pisen.objects.create(nazev="Se soukromou verzí")
+        self.bezna = self.nahraj(self.pisen, VerzePisne.STAV_CONFIRMED)
+        self.osobni = self.nahraj(self.pisen, VerzePisne.STAV_PERSONAL, vlastnik=self.alice)
+        self.bez_vlastnika = self.nahraj(self.pisen, VerzePisne.STAV_PERSONAL)
+
+    def idcka(self, user):
+        self.client.force_authenticate(user)
+        detail = self.client.get(f"/api/pisne/{self.pisen.id}/").data["verze"]
+        seznam = self.client.get(f"/api/verze-pisni/?pisen={self.pisen.id}").data["results"]
+        return {v["id"] for v in detail}, {v["id"] for v in seznam}
+
+    def ocekavej(self, user, *verze):
+        chci = {v.id for v in verze}
+        self.assertEqual(self.idcka(user), (chci, chci))
+
+    def test_viditelnost_podle_uzivatele(self):
+        self.ocekavej(self.alice, self.bezna, self.osobni)
+        self.ocekavej(self.bob, self.bezna)
+        self.ocekavej(self.admin, self.bezna, self.osobni, self.bez_vlastnika)
+
+    def test_detail_verze(self):
+        url = f"/api/verze-pisni/{self.osobni.id}/"
+        for user, kod in ((self.alice, 200), (self.admin, 200), (self.bob, 404)):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get(url).status_code, kod, user.username)
+
+    def test_neprihlaseny_nedostane_nic(self):
+        for url in (f"/api/pisne/{self.pisen.id}/", "/api/verze-pisni/"):
+            self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+
+
 class VerejnyPristupKSouboruTests(SouboroveTestyZaklad):
     def setUp(self):
         super().setUp()

@@ -389,7 +389,7 @@ class ZarazeniZpevnikuSerializer(serializers.ModelSerializer):
 
 
 class PisenDetailSerializer(serializers.ModelSerializer):
-    verze = VerzePisneSerializer(many=True, read_only=True)
+    verze = serializers.SerializerMethodField()
     aktivni_verze = serializers.SerializerMethodField()
     zarazeni = ZarazeniZpevnikuSerializer(source="polozky_zpevniku", many=True, read_only=True)
 
@@ -407,6 +407,12 @@ class PisenDetailSerializer(serializers.ModelSerializer):
             "aktivni_verze",
             "zarazeni",
         ]
+
+    def get_verze(self, obj):
+        # Cizí osobní verze nesmí prozradit ani metadata, nejen soubor.
+        user = getattr(self.context.get("request"), "user", None)
+        viditelne = [v for v in obj.verze.all() if smi_cist_verzi(user, v)]
+        return VerzePisneSerializer(viditelne, many=True, context=self.context).data
 
     def get_aktivni_verze(self, obj):
         request = self.context.get("request")
