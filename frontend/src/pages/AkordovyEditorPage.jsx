@@ -11,6 +11,7 @@ import { jmenoSouboruExportu, jsonExportu, stahniText } from '../akordy/akordyEx
 import AkordovyHlavicka from '../akordy/AkordovyHlavicka'
 import AkordovyMrizka from '../akordy/AkordovyMrizka'
 import { popisSazby } from '../akordy/akordovyModel'
+import { zpusobiZtratuTabu } from '../akordy/taby'
 import LoadingState from '../components/LoadingState'
 import ErrorState from '../components/ErrorState'
 import '../components/ui.css'
@@ -135,6 +136,7 @@ export default function AkordovyEditorPage() {
           takt={editor.zapis.takt}
           tempo={editor.zapis.tempo}
           sekce={editor.zapis.sekce}
+          ztrataTabu={(novyTakt) => zpusobiZtratuTabu(editor.zapis, novyTakt)}
           onZmenTakt={editor.nastavTakt}
           onZmenTempo={editor.nastavTempo}
           taktuNaRadek={editor.zapis.pdf_taktu_na_radek ?? null}
@@ -174,6 +176,12 @@ export default function AkordovyEditorPage() {
         onPridejVoltu={editor.pridejVoltu}
         onSmazVoltu={editor.smazVoltu}
         onZmenTaktVyberu={editor.zmenTaktVyberu}
+        onPridejTab={editor.pridejTab}
+        onUpravTab={editor.upravTab}
+        onPresunTab={editor.presunTab}
+        onSmazTab={editor.smazTab}
+        onSirkaTabu={editor.nastavSirkuTabu}
+        onNahradZapis={editor.nahradZapis}
       />
 
       <div className="akordy-editor-ulozeni">

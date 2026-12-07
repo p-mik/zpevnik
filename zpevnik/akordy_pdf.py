@@ -62,6 +62,12 @@ akord); `struna` v gutteru těsně před první taktovou čarou. Všechen tab m�
 JEDNU velikost písma. Šířky taktů neovlivňuje — delší text přeteče do
 následujících prázdných dob téhož taktu, na konci taktu nebo před neprázdnou
 dobou se ořízne s `…`.
+
+TABOVÉ BLOKY (`sekce.taby[]`, geometrie v akordy_taby): `misto.typ` "takt" se
+kreslí pod řádkem s kotevním taktem (pod `pod`), "blok" jako vlastní pruh mezi
+řádky. Nestažený tab dělí políčka po dobách taktů nad sebou (levý okraj jako
+akord), roztažený je dělí rovnoměrně. Stejná velikost písma jako `pod`, nic se
+nezmenšuje a šířky mřížky tab neovlivňuje. Dokument bez tabů vychází beze změny.
 """
 
 import io
@@ -73,7 +79,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from .akordy_typy import BARVA_SEDA as HEX_SEDA, normalizuj_pod, pod_ma_text
+from .akordy_taby import kotva, pouzite_struny, rozloz_tab, rozvrhni_pruhy, texty_rady
+from .akordy_typy import BARVA_INK, BARVA_SEDA as HEX_SEDA, normalizuj_pod, pod_ma_text
 from .akordy_typy import barva_typu, efektivni_typ, rozloz_bunku
 
 FONTS_DIR = os.path.join(os.path.dirname(__file__), "fonts")
@@ -121,6 +128,12 @@ POD_ODSTUP_STRUNY = 4  # struna končí tolik před první taktovou čarou
 POD_POMER_VELIKOSTI = 0.65  # násobek velikosti akordu
 POD_BASELINE_OFFSET = 10.5  # pod spodní hranou řádku
 POD_ODSAZENI = 3  # od taktové čáry
+# --- tabové bloky ---
+TAB_MEZERA_PRUHU = 5  # mezi dvěma pruhy tabů pod jedním řádkem
+TAB_MEZERA_BLOKU = 6  # navíc kolem bloku mezi řádky
+TAB_ODSTUP_POPISKU = 2  # jméno struny před prvním políčkem
+TAB_ODSAZENI_CARY = 2  # taktová čára uvnitř tabu před prvním políčkem taktu
+TAB_BARVA_CARY = "#C4C3BB"
 KRAT_ODSAZENI = 8  # `2x` odkazované sekce od místa první taktové čáry
 CHORD_BASELINE_OFFSET = 19  # od horního okraje řádkového pásu
 SEKCE_BASELINE_OFFSET = 18
@@ -388,6 +401,180 @@ def _vyska_pod(polozka, scale):
     return MEZERA_PRO_POD * scale + (pocet - 1) * vyska_linky
 
 
+def _stred_doby(x_doba, sirka, p_abs, mezery):
+    vlevo, vpravo = mezery[0].get(p_abs, 0.0), mezery[1].get(p_abs, 0.0)
+    return x_doba + vlevo + (sirka - vlevo - vpravo) / 2
+
+
+def _levy_okraj_doby(akord, stred, velikost_akordu):
+    """Kde začíná text pod akordem: jako akord té doby (je na střed), bez
+    akordu tam, kde by začínal jednopísmenný."""
+    je_akord = rozloz_bunku(akord)["druh"] in ("akord", "akordy")
+    return stred - _sirka_bunky(akord if je_akord else "C", velikost_akordu) / 2
+
+
+def _sloty_mrizky(radek, pocet_taktu, mrizka):
+    """Takty mřížky pro tabové bloky: nejdřív takty řádku, za nimi do
+    `pocet_taktu` prázdné takty výchozí délky (kratší řádek, blok)."""
+    sirky = mrizka["sirky_pozic"]
+    takty = [t["bunky"] for t in radek["takty"]] if radek else []
+    doplnit = [[""] * mrizka["dob"] for _ in range(pocet_taktu - len(takty))]
+    sloty, x, p = [], mrizka["x0"], 0
+    for i, bunky in enumerate(takty + doplnit):
+        od, kotvy, sirky_dob = x, [], []
+        for akord in bunky:
+            sirka = sirky[p] if p < len(sirky) else mrizka["sirka_doby"]
+            stred = _stred_doby(x, sirka, p, mrizka["mezery"])
+            kotvy.append(_levy_okraj_doby(akord, stred, mrizka["velikost_akordu"]))
+            sirky_dob.append(sirka)
+            x += sirka
+            p += 1
+        # Prázdné takty, které by vyjely ze stránky, do mřížky nepatří.
+        if i >= len(takty) and x > mrizka["x_max"] + 0.5:
+            break
+        sloty.append({"od": od, "do": x, "kotvy": kotvy, "sirky": sirky_dob})
+    return sloty
+
+
+def _poloz_tab(tab, sloty, lokalni_takt, mrizka):
+    """Geometrie jednoho bloku + jména strun; None = prázdný tab."""
+    struny = pouzite_struny(tab)
+    if not struny:
+        return None
+    scale = mrizka["scale"]
+    r = rozloz_tab(tab, sloty, lokalni_takt, mrizka["takt"], mrizka["zuzit"])
+    if not r["po_dobach"]:
+        r["xs"] = [x + POD_ODSAZENI * scale for x in r["xs"]]
+    popisek_do = (
+        mrizka["x0"] - POD_ODSTUP_STRUNY * scale
+        if r["od_slotu"] == 0
+        else r["xs"][0] - TAB_ODSTUP_POPISKU * scale
+    )
+    znak = mrizka["sirka_znaku"]
+    konce = [
+        r["xs"][i] + len(text) * znak for s in struny for i, text in enumerate(tab["mrizka"][s]) if text
+    ]
+    return {
+        **r,
+        "tab": tab,
+        "struny": struny,
+        "popisek_do": popisek_do,
+        "popisek_od": popisek_do - znak,
+        "obsah_do": max(konce),
+    }
+
+
+def _taby_polozek(polozky, mrizka):
+    """Pro každou položku "radek": bloky před ní, pruhy tabů pod ní a bloky za
+    ní. Klíč je index položky, jen když tam nějaký tab je."""
+    vysledek = {}
+    for i, polozka in enumerate(polozky):
+        if polozka["typ"] != "radek" or not polozka["sekce"].get("taby"):
+            continue
+        radek, od_g, do_g = polozka["radek"], polozka["od_g"], polozka["do_g"]
+        taktu = max(mrizka["taktu_na_radek"], len(radek["takty"]))
+        sloty_radku = _sloty_mrizky(radek, taktu, mrizka)
+        sloty_bloku = _sloty_mrizky(None, mrizka["taktu_na_radek"], mrizka)
+        pod_taktem, pred, za = [], [], []
+        for tab in polozka["sekce"]["taby"]:
+            g = kotva(tab)
+            if tab["misto"]["typ"] == "takt":
+                if od_g <= g < do_g:
+                    pod_taktem.append(_poloz_tab(tab, sloty_radku, g - od_g, mrizka))
+            elif g == -1 and polozka["je_prvni_v_sekci"]:
+                pred.append(_poloz_tab(tab, sloty_bloku, 0, mrizka))
+            elif od_g <= g < do_g:
+                za.append(_poloz_tab(tab, sloty_bloku, 0, mrizka))
+        pruhy = rozvrhni_pruhy([p for p in pod_taktem if p])
+        pred, za = [p for p in pred if p], [p for p in za if p]
+        if pruhy or pred or za:
+            vysledek[i] = {"pruhy": pruhy, "pred": pred, "za": za}
+    return vysledek
+
+
+def _vyska_linky_tabu(scale):
+    return _velikost_pod(VELIKOST_AKORDU * scale) * POD_VYSKA_LINKY
+
+
+def _vyska_bloku(blok, scale):
+    return (
+        MEZERA_PRO_POD * scale
+        + (len(blok["struny"]) - 1) * _vyska_linky_tabu(scale)
+        + TAB_MEZERA_BLOKU * scale
+    )
+
+
+def _vyska_pruhu(pruhy, scale):
+    """Místo pod řádkem pro pruhy tabů."""
+    if not pruhy:
+        return 0.0
+    linek = sum(max(len(p["struny"]) for p in pruh) for pruh in pruhy)
+    return (
+        MEZERA_PRO_POD * scale
+        + (linek - 1) * _vyska_linky_tabu(scale)
+        + (len(pruhy) - 1) * TAB_MEZERA_PRUHU * scale
+    )
+
+
+def _vyska_tabu(taby, scale):
+    if not taby:
+        return 0.0
+    return _vyska_pruhu(taby["pruhy"], scale) + sum(
+        _vyska_bloku(b, scale) for b in taby["pred"] + taby["za"]
+    )
+
+
+def _kresli_tab(c, polozeny, y_prvni, mrizka, zakryte_od=()):
+    """Jeden blok; `y_prvni` = účaří horní struny. `zakryte_od` — x, kde začínají
+    jména strun sousedů vpravo: pomlčky, které by pod nimi ležely, se vynechají."""
+    scale = mrizka["scale"]
+    velikost = _velikost_pod(mrizka["velikost_akordu"])
+    vyska_linky = _vyska_linky_tabu(scale)
+    tab, xs = polozeny["tab"], polozeny["xs"]
+    na_takt = len(xs) // tab["delka"]
+
+    c.setStrokeColor(HexColor(TAB_BARVA_CARY))
+    c.setLineWidth(TLOUSTKA_CARY * 0.7)
+    horni = y_prvni + velikost * 0.75
+    dolni = y_prvni - (len(polozeny["struny"]) - 1) * vyska_linky - velikost * 0.15
+    for k in range(1, tab["delka"]):
+        x = xs[k * na_takt] - TAB_ODSAZENI_CARY * scale
+        c.line(x, dolni, x, horni)
+
+    c.setFont(FONT_POPISEK, velikost)
+    for i_struna, struna in enumerate(polozeny["struny"]):
+        y = y_prvni - i_struna * vyska_linky
+        c.setFillColor(BARVA_TELA_SEDA)
+        c.drawRightString(polozeny["popisek_do"], y, struna)
+        for i, text, pomlcka in texty_rady(tab["mrizka"][struna]):
+            if pomlcka and any(
+                xs[i] < od < xs[i] + 2 * mrizka["sirka_znaku"] or od <= xs[i] < od + mrizka["sirka_znaku"]
+                for od in zakryte_od
+            ):
+                continue
+            c.setFillColor(BARVA_TELA_SEDA if pomlcka else HexColor(BARVA_INK))
+            c.drawString(xs[i], y, text)
+
+
+def _kresli_pruhy(c, pruhy, y_dno, mrizka):
+    """Pruhy tabů pod řádkem; `y_dno` = spodní hrana toho, co je nad nimi."""
+    scale = mrizka["scale"]
+    y = y_dno - POD_BASELINE_OFFSET * scale
+    for pruh in pruhy:
+        for i, polozeny in enumerate(pruh):
+            _kresli_tab(c, polozeny, y, mrizka, [p["popisek_od"] for p in pruh[i + 1 :]])
+        y -= max(len(p["struny"]) for p in pruh) * _vyska_linky_tabu(scale) + TAB_MEZERA_PRUHU * scale
+
+
+def _kresli_bloky(c, bloky, y_horni, mrizka):
+    """Bloky mezi řádky od `y_horni` dolů; vrací y pod posledním."""
+    scale = mrizka["scale"]
+    for blok in bloky:
+        _kresli_tab(c, blok, y_horni - (POD_BASELINE_OFFSET + TAB_MEZERA_BLOKU / 2) * scale, mrizka)
+        y_horni -= _vyska_bloku(blok, scale)
+    return y_horni
+
+
 def _mezera_za(polozky, i):
     """Mezera (při scale=1) za položkou `i`. Dvě po sobě jdoucí sekce bez
     řádků se sází hustě."""
@@ -609,7 +796,7 @@ def _ma_navic_nad_radkem(polozka):
     return _ma_badge(radek) or bool(_volty_v_radku(polozka["sekce"], polozka["od_g"], polozka["do_g"]))
 
 
-def _vyska_obsahu(polozky, scale):
+def _vyska_obsahu(polozky, scale, taby=None):
     """Součet výšek VŠECH položek dokumentu (+ mezer mezi nimi + rezervy
     pro badge/voltu) PŘI daném `scale` — dokument je jedna souvislá
     stránka (viz modul docstring), takže tohle je přímo výška obsahu,
@@ -628,6 +815,7 @@ def _vyska_obsahu(polozky, scale):
             celkem += mezera_pro_badge
         celkem += vyska_radku
         celkem += _vyska_pod(polozka, scale)
+        celkem += _vyska_tabu((taby or {}).get(i), scale)
         if i < posledni_index:
             celkem += _mezera_za(polozky, i) * scale
     return celkem
@@ -722,14 +910,39 @@ def vygeneruj_pdf(pisen, akordy):
     # reportlab nedá změnit po vytvoření). Scale (ze šířky, viz
     # _najdi_scale) na výšku nijak nezávisí — počítá se tu jen proto, že
     # `_vyska_obsahu` ho potřebuje (větší scale = vyšší řádky).
+    # Mřížka (scale i šířky pozic) je SPOLEČNÁ pro CELÝ dokument.
+    # Položky typu "nadpis" (sekce bez řádků) do mřížky nepřispívají.
+    polozky_radek = [p for p in polozky if p["typ"] == "radek"]
+    sirka_doby_zakladni = (sirka_obsahu / (plan["taktu_na_radek"] * dob_vychozi)) * scale
+    velikost_akordu = max(VELIKOST_AKORDU * scale, TECHNICKY_MIN_VELIKOST)
+    velikost_repetice_n = max(VELIKOST_REPETICE_N * scale, TECHNICKY_MIN_VELIKOST)
+    sirky_pozic = _sirky_pozic(
+        [p["radek"] for p in polozky_radek], sirka_doby_zakladni, velikost_akordu
+    )
+    sirky_pozic = _rozsir_pro_tecky_konce(sirky_pozic, polozky_radek, velikost_akordu)
+    mezery_vlevo, mezery_vpravo = _mezery_znacek_repetice(polozky_radek, velikost_repetice_n)
+    sirky_pozic = _rozsir_sirky_pro_znacky(sirky_pozic, mezery_vlevo, mezery_vpravo)
+
+    mrizka = {
+        "x0": x0,
+        "x_max": x0 + sirka_obsahu,
+        "scale": scale,
+        "takt": takt_vychozi,
+        "dob": dob_vychozi,
+        "taktu_na_radek": plan["taktu_na_radek"],
+        "zuzit": plan["taktu_na_radek"] == POCET_TAKTU_PRI_DELENI,
+        "sirky_pozic": sirky_pozic,
+        "sirka_doby": sirka_doby_zakladni,
+        "mezery": (mezery_vlevo, mezery_vpravo),
+        "velikost_akordu": velikost_akordu,
+        "sirka_znaku": pdfmetrics.stringWidth("0", FONT_POPISEK, _velikost_pod(velikost_akordu)),
+    }
+    taby = _taby_polozek(polozky, mrizka)
+
     if not polozky:
         vyska_stranky = _VYSKA_A4
-        polozky_radek = []
     else:
-        # Mřížka (scale i šířky pozic) je SPOLEČNÁ pro CELÝ dokument.
-        # Položky typu "nadpis" (sekce bez řádků) do mřížky nepřispívají.
-        polozky_radek = [p for p in polozky if p["typ"] == "radek"]
-        vyska_stranky = 2 * OKRAJ + VYSKA_HLAVICKY + _vyska_obsahu(polozky, scale)
+        vyska_stranky = 2 * OKRAJ + VYSKA_HLAVICKY + _vyska_obsahu(polozky, scale, taby)
 
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=(SIRKA_STRANKY, vyska_stranky))
@@ -776,11 +989,7 @@ def vygeneruj_pdf(pisen, akordy):
         c.save()
         return buffer.getvalue()
 
-    radky_dokumentu = [p["radek"] for p in polozky_radek]
-    sirka_doby_zakladni = (sirka_obsahu / (plan["taktu_na_radek"] * dob_vychozi)) * scale
-    velikost_akordu = max(VELIKOST_AKORDU * scale, TECHNICKY_MIN_VELIKOST)
     velikost_sekce = max(VELIKOST_SEKCE * scale, TECHNICKY_MIN_VELIKOST)
-    velikost_repetice_n = max(VELIKOST_REPETICE_N * scale, TECHNICKY_MIN_VELIKOST)
     velikost_badge = max(VELIKOST_BADGE_TAKTU * scale, TECHNICKY_MIN_VELIKOST)
     velikost_volta_cislo = max(VELIKOST_VOLTA_CISLO * scale, TECHNICKY_MIN_VELIKOST)
     vyska_radku = VYSKA_RADKU * scale
@@ -790,10 +999,6 @@ def vygeneruj_pdf(pisen, akordy):
     badge_nad_radkem = BADGE_NAD_RADKEM_OFFSET * scale
     volta_cara_offset = VOLTA_CARA_NAD_RADKEM_OFFSET * scale
     volta_noha = VYSKA_VOLTA_NOHY * scale
-    sirky_pozic = _sirky_pozic(radky_dokumentu, sirka_doby_zakladni, velikost_akordu)
-    sirky_pozic = _rozsir_pro_tecky_konce(sirky_pozic, polozky_radek, velikost_akordu)
-    mezery_vlevo, mezery_vpravo = _mezery_znacek_repetice(polozky_radek, velikost_repetice_n)
-    sirky_pozic = _rozsir_sirky_pro_znacky(sirky_pozic, mezery_vlevo, mezery_vpravo)
 
     y = kresli_hlavicku()
 
@@ -838,12 +1043,34 @@ def vygeneruj_pdf(pisen, akordy):
         radek = polozka["radek"]
         od_g, do_g = polozka["od_g"], polozka["do_g"]
         volty_radku = _volty_v_radku(sekce, od_g, do_g)
+        taby_radku = taby.get(i_polozka)
+
+        # Bloky na začátku sekce: název sekce patří k nim, ne až k řádku pod.
+        nazev_u_bloku = bool(taby_radku and taby_radku["pred"])
+        if nazev_u_bloku:
+            if sekce.get("nazev"):
+                nazev_velky = sekce["nazev"].upper()
+                c.setFont(
+                    FONT_POPISEK_TUCNE,
+                    _velikost_pro_text(
+                        nazev_velky,
+                        FONT_POPISEK_TUCNE,
+                        SIRKA_GUTTERU - 16,
+                        velikost_sekce,
+                        TECHNICKY_MIN_VELIKOST,
+                    ),
+                )
+                c.setFillColor(BARVA_TELA_SEDA)
+                c.drawString(
+                    OKRAJ, y - (POD_BASELINE_OFFSET + TAB_MEZERA_BLOKU / 2) * scale, nazev_velky
+                )
+            y = _kresli_bloky(c, taby_radku["pred"], y, mrizka)
 
         navic_pred_radkem = mezera_pro_badge if (_ma_badge(radek) or volty_radku) else 0
         y -= navic_pred_radkem
         y_radku = y
 
-        if polozka["je_prvni_v_sekci"] and sekce.get("nazev"):
+        if polozka["je_prvni_v_sekci"] and sekce.get("nazev") and not nazev_u_bloku:
             nazev_velky = sekce["nazev"].upper()
             velikost_nazvu = _velikost_pro_text(
                 nazev_velky,
@@ -1065,14 +1292,8 @@ def vygeneruj_pdf(pisen, akordy):
                 leve_okraje = []
                 x_doba = x_takt
                 for i_doba, (akord, sirka) in enumerate(zip(bunky, sirky_dob)):
-                    p_abs = pozice_pod + i_doba
-                    vlevo = mezery_vlevo.get(p_abs, 0.0)
-                    stred = x_doba + vlevo + (sirka - vlevo - mezery_vpravo.get(p_abs, 0.0)) / 2
-                    # Levý okraj jako akord té doby (akord je na střed doby);
-                    # bez akordu tam, kde by začínal jednopísmenný.
-                    je_akord = rozloz_bunku(akord)["druh"] in ("akord", "akordy")
-                    sirka_akordu = _sirka_bunky(akord if je_akord else "C", velikost_akordu)
-                    leve_okraje.append(stred - sirka_akordu / 2)
+                    stred = _stred_doby(x_doba, sirka, pozice_pod + i_doba, mrizka["mezery"])
+                    leve_okraje.append(_levy_okraj_doby(akord, stred, velikost_akordu))
                     x_doba += sirka
                 c.setFont(FONT_POPISEK, velikost_tabu)
                 for x_text, text in _rozloz_tab(
@@ -1086,6 +1307,13 @@ def vygeneruj_pdf(pisen, akordy):
                 x_takt += sum(sirky_dob)
                 pozice_pod += len(bunky)
         y -= _vyska_pod(polozka, scale)
+
+        # --- tabové bloky pod takty a za řádkem ---
+        if taby_radku:
+            _kresli_pruhy(c, taby_radku["pruhy"], y - vyska_radku, mrizka)
+            y -= _vyska_pruhu(taby_radku["pruhy"], scale)
+            y_za = _kresli_bloky(c, taby_radku["za"], y - vyska_radku, mrizka)
+            y = y_za + vyska_radku
 
         y -= vyska_radku + _mezera_za(polozky, i_polozka) * scale
 

@@ -29,6 +29,8 @@
   font-size: 13px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .akordy-toolbar-btn:hover:not(:disabled) {
@@ -68,4 +70,17 @@
   background: var(--paper);
   color: var(--ink);
   padding: 1px 5px;
+}
+
+/* Na užším displeji by klávesová nápověda vytlačila tlačítka. */
+@media (max-width: 960px) {
+  .akordy-toolbar-napoveda:not(.akordy-toolbar-vyber) {
+    display: none;
+  }
+}
+.akordy-toolbar-vyber {
+  min-width: 0; /* zalomí se nápověda, tlačítka zůstanou */
+  color: var(--accent);
+  line-height: 1.3;
+  white-space: normal;
 }

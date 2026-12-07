@@ -16,6 +16,8 @@ export default function AkordovyToolbar({
   onTakt,
   onPridejSekci,
   onPridejSekciBezRadku,
+  onPridejTab,
+  vybranyTab,
 }) {
   return (
     <div className="akordy-toolbar" role="toolbar" aria-label="Akce akordového zápisu">
@@ -65,9 +67,22 @@ export default function AkordovyToolbar({
         <IkonaNadpis size={16} />
         Nadpis
       </button>
+      <button
+        type="button"
+        className="akordy-toolbar-btn"
+        onClick={onPridejTab}
+        title="Nový tabový blok do odložených"
+      >
+        + TAB
+      </button>
 
       <div className="akordy-toolbar-mezera" />
 
+      {vybranyTab ? (
+        <div className="akordy-toolbar-napoveda akordy-toolbar-vyber" role="status">
+          Ťukni na takt nebo na pruh mezi řádky · Esc zruší
+        </div>
+      ) : (
       <div className="akordy-toolbar-napoveda">
         <span>
           <kbd>Tab</kbd> další buňka
@@ -79,6 +94,7 @@ export default function AkordovyToolbar({
           <kbd>⌫</kbd> spojí s předchozím
         </span>
       </div>
+      )}
     </div>
   )
 }

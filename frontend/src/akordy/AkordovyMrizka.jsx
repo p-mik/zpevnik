@@ -19,7 +19,9 @@ import {
   rozdelRadekOdTaktu,
   rozdelSekciOdRadku,
   rozsahMeziPozicemi,
+  globalniIndexTaktu,
   spojRadekSPredchozim,
+  tabyOdlozeneSmazanim,
   vyberObsahuje,
   voltyVRadku,
   zkontrolujVyberProRepetici,
@@ -37,6 +39,19 @@ import {
   IkonaSpojitSPredchozi,
 } from './AkordyIkony'
 import AkordovyToolbar from './AkordovyToolbar'
+import Dotaz from './Dotaz'
+import TabDialog from './TabDialog'
+import TabNahled from './TabKresba'
+import TabyVrstva from './TabyVrstva'
+import { useTabyEditoru } from './useTabyEditoru'
+import {
+  MAX_TABU,
+  kotva,
+  najdiTab,
+  popisTabu,
+  prevedPodVZapisu,
+  vsechnyTaby,
+} from './taby'
 import { TYPY_SEKCE, TYP_POPISKY, barvaTypuVar, efektivniTyp, odvodTypSekce, rozlozBunku } from './akordyTypy'
 import RepeticePopover from './RepeticePopover'
 import VoltaPopover from './VoltaPopover'
@@ -149,8 +164,20 @@ export default function AkordovyMrizka({
   onPridejVoltu,
   onSmazVoltu,
   onZmenTaktVyberu,
+  onPridejTab,
+  onUpravTab,
+  onPresunTab,
+  onSmazTab,
+  onSirkaTabu,
+  onNahradZapis,
 }) {
   const dob = zapis.takt.dob
+  const [okenko, setOkenko] = useState(null) // {id, cil, popisek}
+  const [mazanyTab, setMazanyTab] = useState(null)
+  const [hlaskaTabu, setHlaskaTabu] = useState(null)
+  const nastrojRef = useRef(null)
+  const taby = useTabyEditoru(onPresunTab)
+  const odlozene = zapis.odlozene_taby || []
   const [vyber, setVyber] = useState([])
   const posledniKlikRef = useRef(null)
   const zamereniRef = useRef({ typ: null, poz: null })
@@ -175,6 +202,99 @@ export default function AkordovyMrizka({
       nazvySekciRef.current.get(poz)?.focus()
     }
   })
+
+  useEffect(() => {
+    if (!hlaskaTabu) return undefined
+    const casovac = setTimeout(() => setHlaskaTabu(null), 5000)
+    return () => clearTimeout(casovac)
+  }, [hlaskaTabu])
+
+  function novyTab(cil, popisek) {
+    taby.zrusVyber()
+    if (vsechnyTaby(zapis).length >= MAX_TABU) {
+      setHlaskaTabu(`V dokumentu může být nejvýš ${MAX_TABU} tabů.`)
+      return
+    }
+    setOkenko({ id: null, cil, popisek })
+  }
+
+  function upravitTab(id) {
+    taby.zrusVyber()
+    setOkenko({ id, cil: null, popisek: 'Uložit' })
+  }
+
+  function vlozitZOkenka(tab) {
+    nastrojRef.current = tab.nastroj
+    if (okenko.id) onUpravTab(okenko.id, tab)
+    else onPridejTab(tab, okenko.cil)
+    setOkenko(null)
+  }
+
+  function smazatTakt(sekceIdx, radekIdx, taktIdx) {
+    if (tabyOdlozeneSmazanim(zapis.sekce[sekceIdx], radekIdx, taktIdx).length) {
+      setHlaskaTabu('Tab ze smazaného taktu je v odložených.')
+    }
+    onSmazTakt(sekceIdx, radekIdx, taktIdx)
+  }
+
+  function prevestPod(sekceIdx, radekIdx) {
+    const vysledek = prevedPodVZapisu(zapis, sekceIdx, radekIdx)
+    if (!vysledek.ok) {
+      setChybaRozdeleni({ sekceIdx, hlaska: vysledek.hlaska })
+      return
+    }
+    setChybaRozdeleni(null)
+    onNahradZapis(vysledek.zapis)
+  }
+
+  const vrstvaProps = {
+    takt: zapis.takt,
+    sirkaDoby: SIRKA_NA_DOBU,
+    vybrany: taby.vybrany,
+    onPointerDownTabu: taby.naPointerDown,
+    onKlikTabu: taby.naKlik,
+    onUpravit: upravitTab,
+    onOdlozit: (id) => {
+      taby.zrusVyber()
+      onPresunTab(id, null)
+    },
+    onSmazat: setMazanyTab,
+    onSirka: onSirkaTabu,
+  }
+
+  const cil = (hodnota, trida, text, popisek) => (
+    <button
+      type="button"
+      className={`${trida}${taby.tazeni?.cil === hodnota ? ' akordy-cil-aktivni' : ''}`}
+      data-cil={hodnota}
+      onClick={() => taby.naCil(hodnota)}
+      aria-label={popisek}
+    >
+      {text}
+    </button>
+  )
+
+  // Bloky mezi řádky: za řádkem s kotevním taktem (`od`..`doo`), -1 před prvním.
+  function blokyMeziRadky(sekce, sekceIdx, od, doo, kotvaPruhu) {
+    const bloky = (sekce.taby || []).filter(
+      (t) => t.misto.typ === 'blok' && kotva(t) >= od && kotva(t) < doo,
+    )
+    if (!bloky.length && !taby.cileViditelne) return null
+    return (
+      <li className={`akordy-blok-radek${bloky.length ? '' : ' akordy-blok-radek-prazdny'}`}>
+        {bloky.map((t) => (
+          <TabyVrstva key={t.id} {...vrstvaProps} polozky={[{ tab: t, lokalniTakt: 0 }]} />
+        ))}
+        {taby.cileViditelne &&
+          cil(
+            `blok:${sekceIdx}:${kotvaPruhu}`,
+            'akordy-cil-blok',
+            'sem jako blok',
+            'Umístit tab mezi řádky',
+          )}
+      </li>
+    )
+  }
 
   function bunkaKlic(p) {
     return `${p.sekceIdx}:${p.radekIdx}:${p.taktIdx}:${p.dobaIdx}`
@@ -417,6 +537,7 @@ export default function AkordovyMrizka({
     if (neprazdna && !window.confirm(`Smazat sekci „${sekce.nazev || 'bez názvu'}“ i s obsahem?`)) {
       return
     }
+    if (sekce.taby) setHlaskaTabu('Taby ze smazané sekce jsou v odložených.')
     onSmazSekci(sekceIdx)
   }
 
@@ -473,7 +594,49 @@ export default function AkordovyMrizka({
         onTakt={() => setTaktPopoverOtevreny(true)}
         onPridejSekci={pridatSekci}
         onPridejSekciBezRadku={pridatSekciBezRadku}
+        onPridejTab={() => novyTab(null, 'Vložit do odložených')}
+        vybranyTab={Boolean(taby.vybrany)}
       />
+
+      <div className="akordy-pracovni">
+      {odlozene.length > 0 && (
+        <aside className="tab-odlozene" aria-label="Odložené taby">
+          <h2>Odložené taby</h2>
+          {odlozene.map((t) => (
+            <div
+              key={t.id}
+              className={`tab-odlozeny${taby.vybrany === t.id ? ' tab-blok-vybrany' : ''}`}
+              data-tab={t.id}
+            >
+              <div
+                className="tab-odlozeny-nahled"
+                role="button"
+                tabIndex={0}
+                aria-label={`Umístit tab ${popisTabu(t)}`}
+                aria-pressed={taby.vybrany === t.id}
+                onPointerDown={(e) => taby.naPointerDown(e, t.id)}
+                onClick={() => taby.naKlik(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  taby.naKlik(t.id)
+                }}
+              >
+                <TabNahled tab={t} maxSirka={192} />
+              </div>
+              <span className="tab-odlozeny-popis">{popisTabu(t)}</span>
+              <div className="tab-odlozeny-akce">
+                <button type="button" onClick={() => upravitTab(t.id)}>
+                  Upravit
+                </button>
+                <button type="button" onClick={() => setMazanyTab(t.id)}>
+                  Smazat
+                </button>
+              </div>
+            </div>
+          ))}
+        </aside>
+      )}
 
       <div className="akordy-mrizka">
         {zapis.sekce.length === 0 && (
@@ -696,8 +859,16 @@ export default function AkordovyMrizka({
                   const repeticeProTakt = (taktIdx) =>
                     repeticeSeznam.find((r) => taktIdx >= r.odTaktLokalni && taktIdx <= r.doTaktLokalni)
                   const posledniTaktIdx = radek.takty.length - 1
+                  const odG = globalniIndexTaktu(sekce, radekIdx, 0)
+                  const doG = odG + radek.takty.length
+                  const tabyRadku = (sekce.taby || [])
+                    .filter((t) => t.misto.typ === 'takt' && kotva(t) >= odG && kotva(t) < doG)
+                    .map((t) => ({ tab: t, lokalniTakt: kotva(t) - odG }))
                   return (
-                  <li key={radekIdx} className="akordy-radek">
+                  <Fragment key={radekIdx}>
+                  {radekIdx === 0 && blokyMeziRadky(sekce, sekceIdx, -1, 0, -1)}
+                  <li className={`akordy-radek${tabyRadku.length ? ' akordy-radek-s-taby' : ''}`}>
+                    <div className="akordy-radek-obsah">
                     <div className="akordy-takty">
                       {radek.takty.map((takt, taktIdx) => {
                         const efektivni = efektivniTakt(takt, zapis.takt)
@@ -882,37 +1053,75 @@ export default function AkordovyMrizka({
                                 )}
                               </Fragment>
                             ))}
-                            {radek.pod && radek.pod.length < MAX_LINEK_POD && (
+                            {radek.pod && (
                               // Ve všech taktech kvůli zarovnání (takty se rovnají ke spodku),
                               // vidět a klikatelné je jen to první.
-                              <button
-                                type="button"
-                                className="akordy-pod-pridat"
+                              <div
+                                className="akordy-pod-nastroje"
                                 style={taktIdx === 0 ? undefined : { visibility: 'hidden' }}
-                                onClick={() => {
-                                  onPridejLinku(sekceIdx, radekIdx)
-                                  zamereniRef.current = {
-                                    typ: 'pod',
-                                    poz: podKlic(sekceIdx, radekIdx, radek.pod.length, -1),
-                                  }
-                                }}
                               >
-                                + struna
-                              </button>
+                                {radek.pod.length < MAX_LINEK_POD && (
+                                  <button
+                                    type="button"
+                                    className="akordy-pod-pridat"
+                                    onClick={() => {
+                                      onPridejLinku(sekceIdx, radekIdx)
+                                      zamereniRef.current = {
+                                        typ: 'pod',
+                                        poz: podKlic(sekceIdx, radekIdx, radek.pod.length, -1),
+                                      }
+                                    }}
+                                  >
+                                    + struna
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="akordy-pod-pridat"
+                                  onClick={() => prevestPod(sekceIdx, radekIdx)}
+                                >
+                                  Převést na tabový blok
+                                </button>
+                              </div>
                             )}
                             <button
                               type="button"
                               className="akordy-takt-smazat"
-                              onClick={() => onSmazTakt(sekceIdx, radekIdx, taktIdx)}
+                              onClick={() => smazatTakt(sekceIdx, radekIdx, taktIdx)}
                               aria-label={`Smazat takt ${taktIdx + 1}`}
                               title="Smazat takt"
                             >
                               <IkonaKrizek size={10} />
                             </button>
+                            <button
+                              type="button"
+                              className="akordy-takt-tab"
+                              onClick={() =>
+                                novyTab(
+                                  { sekceIdx, misto: { typ: 'takt', takt: odG + taktIdx } },
+                                  `Vložit pod takt ${odG + taktIdx + 1}`,
+                                )
+                              }
+                              aria-label={`Přidat tab pod takt ${odG + taktIdx + 1}, sekce ${sekceIdx + 1}`}
+                            >
+                              + tab
+                            </button>
+                            {taby.cileViditelne &&
+                              cil(
+                                `takt:${sekceIdx}:${odG + taktIdx}`,
+                                'akordy-cil-takt',
+                                '',
+                                `Umístit tab pod takt ${odG + taktIdx + 1}`,
+                              )}
                           </div>
                         )
                       })}
                     </div>
+                    {tabyRadku.length > 0 && (
+                      <TabyVrstva {...vrstvaProps} polozky={tabyRadku} podTakty />
+                    )}
+                    </div>
+                    {radek.pod && (
                     <button
                       type="button"
                       className="akordy-radek-rozdelit akordy-radek-pod"
@@ -922,12 +1131,13 @@ export default function AkordovyMrizka({
                         }
                         onPrepniPod(sekceIdx, radekIdx)
                       }}
-                      aria-pressed={Boolean(radek.pod)}
+                      aria-pressed
                       aria-label="Tab pod řádkem"
-                      title="Tab pod řádkem"
+                      title="Smazat tab pod řádkem"
                     >
                       tab
                     </button>
+                    )}
                     {radekIdx > 0 && (
                       <button
                         type="button"
@@ -940,6 +1150,8 @@ export default function AkordovyMrizka({
                       </button>
                     )}
                   </li>
+                  {blokyMeziRadky(sekce, sekceIdx, odG, doG, doG - 1)}
+                  </Fragment>
                   )
                 })}
               </ul>
@@ -995,6 +1207,40 @@ export default function AkordovyMrizka({
           <ZmenitTaktPopover onPotvrdit={potvrdZmenuTaktu} onZrusit={() => setTaktPopoverOtevreny(false)} />
         )}
       </div>
+      </div>
+
+      {okenko && (
+        <TabDialog
+          tab={okenko.id ? najdiTab(zapis, okenko.id)?.tab : null}
+          takt={zapis.takt}
+          vychoziNastroj={nastrojRef.current || vsechnyTaby(zapis).at(-1)?.nastroj || 'kyt'}
+          popisekVlozit={okenko.popisek}
+          onVlozit={vlozitZOkenka}
+          onZavrit={() => setOkenko(null)}
+        />
+      )}
+      {mazanyTab && (
+        <Dotaz
+          text="Smazat tenhle tab?"
+          potvrdit="Smazat"
+          onPotvrdit={() => {
+            taby.zrusVyber()
+            onSmazTab(mazanyTab)
+            setMazanyTab(null)
+          }}
+          onZrusit={() => setMazanyTab(null)}
+        />
+      )}
+      {taby.tazeni && (
+        <div className="tab-tazeny" style={{ left: taby.tazeni.x + 12, top: taby.tazeni.y + 12 }}>
+          {popisTabu(najdiTab(zapis, taby.tazeni.id).tab)}
+        </div>
+      )}
+      {hlaskaTabu && (
+        <div className="tab-hlaska" role="status">
+          {hlaskaTabu}
+        </div>
+      )}
     </>
   )
 }

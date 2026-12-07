@@ -21,6 +21,7 @@ export default function AkordovyHlavicka({
   sekce,
   taktuNaRadek,
   popisAuto,
+  ztrataTabu,
   onZmenTakt,
   onZmenTempo,
   onZmenTaktuNaRadek,
@@ -32,7 +33,8 @@ export default function AkordovyHlavicka({
   function pozadatOZmenu(novyDob, novaHodnota) {
     if (novyDob === takt.dob && novaHodnota === takt.hodnota) return
     if (
-      zpusobiZtratuZmenaVychozihoTaktu(sekce, novyDob) &&
+      (zpusobiZtratuZmenaVychozihoTaktu(sekce, novyDob) ||
+        ztrataTabu({ dob: novyDob, hodnota: novaHodnota })) &&
       !window.confirm(
         `Zúžení výchozího taktu na ${novyDob} dob zahodí obsah buněk, které se do nového ` +
           'počtu nevejdou (jen u taktů bez vlastního přepisu). Počet taktů ani repetice se neztratí. Pokračovat?',

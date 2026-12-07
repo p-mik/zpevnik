@@ -3,6 +3,19 @@ from django.db import transaction
 from django.urls import reverse
 from rest_framework import serializers
 
+from .akordy_taby import (
+    DELENI,
+    KROK_SIRKY,
+    MAX_DELKA,
+    MAX_SIRKA,
+    MAX_TABU,
+    MAX_ZNAKU_POLICKA,
+    NASTROJE,
+    SLOUPCU_NA_TAKT,
+    kotva,
+    pocet_policek,
+    policko_ok,
+)
 from .akordy_typy import TYPY_SEKCE, normalizuj_pod
 from .models import (
     Anotace,
@@ -277,6 +290,49 @@ class RadekZapisuSerializer(serializers.Serializer):
         return value
 
 
+class MistoTabuSerializer(serializers.Serializer):
+    typ = serializers.ChoiceField(choices=["takt", "blok"])
+    takt = serializers.IntegerField(min_value=0, required=False)
+    po_taktu = serializers.IntegerField(min_value=-1, required=False)
+
+    def validate(self, attrs):
+        klic = "takt" if attrs["typ"] == "takt" else "po_taktu"
+        if klic not in attrs:
+            raise serializers.ValidationError(f"Chybí `{klic}`.")
+        return {"typ": attrs["typ"], klic: attrs[klic]}
+
+
+class TabSerializer(serializers.Serializer):
+    """Tabový blok (viz akordy_taby). Délku řad a `misto` vůči sekci ověřuje až
+    AkordovyZapisSerializer.validate."""
+
+    id = serializers.RegexField(r"^[A-Za-z0-9_-]{1,16}$")
+    nastroj = serializers.ChoiceField(choices=list(NASTROJE))
+    deleni = serializers.ChoiceField(choices=list(DELENI))
+    delka = serializers.IntegerField(min_value=1, max_value=MAX_DELKA)
+    mrizka = serializers.DictField(
+        child=serializers.ListField(
+            child=serializers.CharField(max_length=MAX_ZNAKU_POLICKA, allow_blank=True)
+        )
+    )
+    sirka = serializers.IntegerField(required=False)
+    misto = MistoTabuSerializer(required=False)
+
+    def validate(self, attrs):
+        struny = NASTROJE[attrs["nastroj"]]
+        mrizka = attrs["mrizka"]
+        if set(mrizka) != set(struny):
+            raise serializers.ValidationError(f"Mřížka musí mít právě struny {', '.join(struny)}.")
+        if not all(policko_ok(text) for rada in mrizka.values() for text in rada):
+            raise serializers.ValidationError("Nepovolený obsah políčka tabu.")
+        sirka = attrs.get("sirka")
+        if sirka is not None and not (
+            attrs["delka"] * SLOUPCU_NA_TAKT <= sirka <= MAX_SIRKA and sirka % KROK_SIRKY == 0
+        ):
+            raise serializers.ValidationError("Šířka tabu je mimo rozsah.")
+        return attrs
+
+
 class SekceSerializer(serializers.Serializer):
     nazev = serializers.CharField(max_length=MAX_DELKA_SEKCE, allow_blank=True, default="")
     # allow_empty=True záměrně — sekce jen s nadpisem, bez řádků (editor:
@@ -296,6 +352,7 @@ class SekceSerializer(serializers.Serializer):
     poznamka = serializers.CharField(
         max_length=MAX_ZNAKU_POZNAMKA, required=False, allow_blank=True
     )
+    taby = TabSerializer(many=True, required=False)
 
 
 class AkordovyZapisSerializer(serializers.Serializer):
@@ -305,6 +362,38 @@ class AkordovyZapisSerializer(serializers.Serializer):
     sekce = SekceSerializer(many=True, allow_empty=True)
     # Ruční volba dělení řádků v PDF: chybí/null = auto (viz akordy_pdf.rozvrzeni).
     pdf_taktu_na_radek = serializers.ChoiceField(choices=[2, 4], required=False, allow_null=True)
+    odlozene_taby = TabSerializer(many=True, required=False)
+
+    def _validuj_taby(self, attrs):
+        videna_id = set()
+
+        def over(tab, kde):
+            if tab["id"] in videna_id:
+                raise serializers.ValidationError(f"{kde}: `id` tabu se opakuje.")
+            videna_id.add(tab["id"])
+            pocet = pocet_policek(attrs["takt"], tab["deleni"], tab["delka"])
+            if any(len(rada) != pocet for rada in tab["mrizka"].values()):
+                raise serializers.ValidationError(f"{kde}: tab musí mít {pocet} políček na strunu.")
+
+        for i_sekce, sekce in enumerate(attrs["sekce"]):
+            kde = f"Sekce {i_sekce + 1}"
+            taktu = sum(len(r["takty"]) for r in sekce["radky"])
+            for tab in sekce.get("taby", []):
+                over(tab, kde)
+                if "misto" not in tab:
+                    raise serializers.ValidationError(f"{kde}: umístěný tab nemá `misto`.")
+                if not taktu or kotva(tab) >= taktu:
+                    raise serializers.ValidationError(f"{kde}: tab odkazuje na takt mimo sekci.")
+            if not sekce.get("taby", True):
+                del sekce["taby"]
+        for tab in attrs.get("odlozene_taby", []):
+            over(tab, "Odložené taby")
+            if "misto" in tab:
+                raise serializers.ValidationError("Odložený tab nesmí mít `misto`.")
+        if not attrs.get("odlozene_taby", True):
+            del attrs["odlozene_taby"]
+        if len(videna_id) > MAX_TABU:
+            raise serializers.ValidationError(f"Nejvýš {MAX_TABU} tabů v dokumentu.")
 
     def validate_sekce(self, value):
         if len(value) > MAX_SEKCI:
@@ -316,6 +405,7 @@ class AkordovyZapisSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         dob_vychozi = attrs["takt"]["dob"]
+        self._validuj_taby(attrs)
         for i_sekce, sekce in enumerate(attrs["sekce"]):
             pocet_taktu_v_sekci = 0
             for i_radek, radek in enumerate(sekce["radky"]):

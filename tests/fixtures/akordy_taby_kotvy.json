@@ -1,0 +1,115 @@
+{
+  "vlozeni": [
+    {
+      "nazev": "vložení před kotvu posune takt i blok, blok -1 zůstane",
+      "taby": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 2 } },
+        { "id": "b", "misto": { "typ": "blok", "po_taktu": 3 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": -1 } },
+        { "id": "d", "misto": { "typ": "takt", "takt": 1 } }
+      ],
+      "index": 2,
+      "vysledek": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 3 } },
+        { "id": "b", "misto": { "typ": "blok", "po_taktu": 4 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": -1 } },
+        { "id": "d", "misto": { "typ": "takt", "takt": 1 } }
+      ]
+    },
+    {
+      "nazev": "vložení na začátek",
+      "taby": [{ "id": "a", "misto": { "typ": "takt", "takt": 0 } }],
+      "index": 0,
+      "vysledek": [{ "id": "a", "misto": { "typ": "takt", "takt": 1 } }]
+    }
+  ],
+  "smazani": [
+    {
+      "nazev": "smazání taktu před kotvou a za ní",
+      "taby": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 0 } },
+        { "id": "b", "misto": { "typ": "takt", "takt": 3 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": 2 } },
+        { "id": "d", "misto": { "typ": "blok", "po_taktu": -1 } }
+      ],
+      "index": 1,
+      "zbyva": 3,
+      "zustavaji": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 0 } },
+        { "id": "b", "misto": { "typ": "takt", "takt": 2 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": 1 } },
+        { "id": "d", "misto": { "typ": "blok", "po_taktu": -1 } }
+      ],
+      "odlozene": []
+    },
+    {
+      "nazev": "smazání kotevního taktu tab odloží",
+      "taby": [
+        { "id": "a", "delka": 2, "misto": { "typ": "takt", "takt": 1 } },
+        { "id": "b", "misto": { "typ": "blok", "po_taktu": 1 } },
+        { "id": "c", "misto": { "typ": "takt", "takt": 2 } }
+      ],
+      "index": 1,
+      "zbyva": 2,
+      "zustavaji": [{ "id": "c", "misto": { "typ": "takt", "takt": 1 } }],
+      "odlozene": [{ "id": "a", "delka": 2 }, { "id": "b" }]
+    },
+    {
+      "nazev": "sekce zůstane bez taktů — odloží se i blok -1",
+      "taby": [{ "id": "a", "misto": { "typ": "blok", "po_taktu": -1 } }],
+      "index": 0,
+      "zbyva": 0,
+      "zustavaji": [],
+      "odlozene": [{ "id": "a" }]
+    }
+  ],
+  "rozdeleni": [
+    {
+      "nazev": "taby jdou s taktem do správné poloviny",
+      "taby": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 3 } },
+        { "id": "b", "misto": { "typ": "takt", "takt": 4 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": -1 } },
+        { "id": "d", "misto": { "typ": "blok", "po_taktu": 7 } }
+      ],
+      "hranice": 4,
+      "horni": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 3 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": -1 } }
+      ],
+      "dolni": [
+        { "id": "b", "misto": { "typ": "takt", "takt": 0 } },
+        { "id": "d", "misto": { "typ": "blok", "po_taktu": 3 } }
+      ]
+    }
+  ],
+  "spojeni": [
+    {
+      "nazev": "druhá sekce se přepočte o takty první, její blok -1 skončí mezi nimi",
+      "horni": [{ "id": "a", "misto": { "typ": "takt", "takt": 1 } }],
+      "dolni": [
+        { "id": "b", "misto": { "typ": "takt", "takt": 0 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": -1 } }
+      ],
+      "taktu_horni": 4,
+      "vysledek": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 1 } },
+        { "id": "b", "misto": { "typ": "takt", "takt": 4 } },
+        { "id": "c", "misto": { "typ": "blok", "po_taktu": 3 } }
+      ]
+    }
+  ],
+  "duplikace": [
+    {
+      "nazev": "kopie má nová id a stejná místa",
+      "taby": [
+        { "id": "a", "misto": { "typ": "takt", "takt": 1 } },
+        { "id": "b", "misto": { "typ": "blok", "po_taktu": -1 } }
+      ],
+      "vysledek": [
+        { "id": "n1", "misto": { "typ": "takt", "takt": 1 } },
+        { "id": "n2", "misto": { "typ": "blok", "po_taktu": -1 } }
+      ]
+    }
+  ]
+}

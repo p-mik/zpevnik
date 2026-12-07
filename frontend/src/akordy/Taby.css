@@ -1,0 +1,404 @@
+/* Tabové bloky v editoru. Barvy (--ink, --paper, ...) dědí z .akordy-editor-page. */
+
+/* --- kresba --- */
+.tab-pole,
+.tab-struna {
+  position: absolute;
+  height: 15px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: pre;
+  color: var(--ink);
+}
+.tab-struna {
+  color: var(--akordy-seda);
+}
+.tab-pomlcka {
+  color: var(--dot);
+}
+.tab-cara {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  background: var(--hair-2);
+}
+.tab-nahled {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tab-nahled-platno {
+  position: relative;
+}
+.tab-nahled-prazdny {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- v mřížce --- */
+.akordy-radek-obsah {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+}
+/* Tlačítka řádku drží u akordů, ne pod taby. */
+.akordy-radek-s-taby > button {
+  align-self: flex-start;
+  margin-top: 22px;
+}
+.taby-vrstva {
+  position: relative;
+  align-self: stretch;
+}
+.tab-blok {
+  position: absolute;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tab-blok-kresba {
+  position: relative;
+  cursor: grab;
+}
+.tab-blok:hover .tab-blok-kresba,
+.tab-blok-vybrany .tab-blok-kresba {
+  background: var(--white);
+  outline: 1px dashed var(--hair-2);
+}
+.tab-blok-vybrany .tab-blok-kresba {
+  outline: 1px solid var(--accent);
+}
+.tab-uchyt {
+  position: absolute;
+  top: 0;
+  right: -7px;
+  width: 14px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tab-uchyt::after {
+  content: '';
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  left: 6px;
+  width: 3px;
+  background: var(--hair-2);
+}
+.tab-uchyt:hover::after {
+  background: var(--ink);
+}
+.tab-popis-sirky {
+  display: block;
+  padding-left: 8px;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.tab-menu {
+  position: relative;
+  z-index: 4; /* nad pruhy mezi řádky */
+  display: inline-flex;
+  margin-top: 2px;
+  border: 1px solid var(--ink);
+  background: var(--white);
+}
+.tab-menu button {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tab-menu button + button {
+  border-left: 1px solid var(--hair);
+}
+
+/* --- cíle přesunu --- */
+.akordy-cil-takt {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 1px dashed var(--accent);
+  background: rgba(164, 38, 44, 0.06);
+  cursor: pointer;
+}
+/* Pruh mezi řádky je překryv: kdyby vstoupil do toku, řádky by při začátku
+   tažení odskočily zpod kurzoru. */
+.akordy-blok-radek {
+  position: relative;
+}
+.akordy-blok-radek-prazdny {
+  height: 0;
+  margin-top: -6px; /* ruší mezeru seznamu řádků navíc */
+}
+.akordy-cil-blok {
+  position: absolute;
+  left: 0;
+  bottom: -11px;
+  z-index: 3;
+  width: 100%;
+  height: 16px;
+  padding: 0;
+  border: 1px dashed var(--accent);
+  background: rgba(250, 247, 239, 0.9);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--accent);
+  cursor: pointer;
+}
+/* Krajní pruhy zůstávají uvnitř sekce, jinak je scroll ořízne nebo přidá
+   svislý posuvník. */
+.akordy-blok-radek-prazdny:first-child {
+  margin: 0 0 -6px;
+}
+.akordy-blok-radek:first-child .akordy-cil-blok {
+  bottom: -16px;
+}
+.akordy-blok-radek:last-child .akordy-cil-blok {
+  bottom: 0;
+}
+.akordy-cil-takt:hover,
+.akordy-cil-takt.akordy-cil-aktivni {
+  background: rgba(164, 38, 44, 0.2);
+}
+.akordy-cil-blok:hover,
+.akordy-cil-blok.akordy-cil-aktivni {
+  background: #f0d9d6;
+}
+.tab-tazeny {
+  position: fixed;
+  z-index: 40;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  background: var(--white);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+/* "+ tab" v rohu taktu — po najetí nebo ťuknutí do taktu. */
+.akordy-takt-tab {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--hair-2);
+  background: var(--white);
+  font-family: var(--font-ar-display);
+  font-size: 10px;
+  line-height: 14px;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.akordy-takt:hover .akordy-takt-tab,
+.akordy-takt:focus-within .akordy-takt-tab {
+  opacity: 1;
+  pointer-events: auto;
+}
+.akordy-takt-tab:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.akordy-pod-nastroje {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- odložené --- */
+.akordy-pracovni {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.akordy-pracovni > .akordy-mrizka {
+  order: 2;
+}
+.tab-odlozene {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tab-odlozene h2 {
+  margin: 0;
+  font-family: var(--font-ar-display);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.tab-odlozeny {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--hair-2);
+  background: var(--paper);
+}
+.tab-odlozeny.tab-blok-vybrany {
+  border-color: var(--accent);
+}
+.tab-odlozeny-nahled {
+  cursor: grab;
+}
+.tab-odlozeny-popis {
+  font-size: 11px;
+  color: var(--muted);
+}
+.tab-odlozeny-akce {
+  display: flex;
+  gap: 6px;
+}
+.tab-odlozeny-akce button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--hair-2);
+  background: var(--white);
+  font-size: 11px;
+  cursor: pointer;
+}
+/* Panel vpravo jen tam, kde se vedle mřížky vejde; stránka se kvůli němu
+   rozšíří nad běžný sloupec appky. */
+@media (min-width: 1280px) {
+  .app-main:has(.tab-odlozene) {
+    max-width: 1400px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .akordy-editor-page:has(.tab-odlozene) {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+  .akordy-pracovni {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .akordy-pracovni > .akordy-mrizka {
+    order: 1;
+    min-width: 0;
+  }
+  .tab-odlozene {
+    order: 2;
+    position: sticky;
+    top: calc(var(--lista-vyska, 0px) + 56px);
+    flex: 0 0 214px;
+    max-height: calc(100vh - var(--lista-vyska, 0px) - 70px);
+    overflow-y: auto;
+  }
+}
+
+.tab-hlaska {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + var(--safe-bottom, 0px));
+  z-index: 25;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+}
+
+/* --- okénko --- */
+.tab-prekryv {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 12px;
+  overflow-y: auto;
+  background: rgba(27, 26, 23, 0.45);
+}
+.tab-prekryv-horni {
+  z-index: 31;
+  align-items: center;
+}
+.tab-okno {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(860px, 100%);
+  padding: 16px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+.tab-okno-male {
+  width: min(360px, 100%);
+}
+.tab-dotaz-text {
+  margin: 0;
+}
+.tab-volby {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.tab-volba {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tab-volba-popisek {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tab-okno-akce {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.tab-mrizka-scroll {
+  overflow-x: auto;
+}
+.tab-mrizka {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.tab-mrizka th {
+  min-width: 18px;
+  padding: 0 4px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--muted);
+}
+.tab-mrizka td {
+  padding: 0;
+  border-bottom: 1px solid var(--hair);
+}
+.tab-mrizka .tab-doba-seda {
+  background: rgba(27, 26, 23, 0.05);
+}
+.tab-mrizka .tab-takt-zacatek {
+  border-left: 2px solid var(--ink);
+}
+.tab-mrizka input {
+  width: 30px;
+  height: 30px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  text-align: center;
+  color: var(--ink);
+}
+.tab-mrizka input::placeholder {
+  color: var(--dot);
+}
+.tab-mrizka input:focus {
+  outline: 1px solid var(--accent);
+  background: var(--white);
+}

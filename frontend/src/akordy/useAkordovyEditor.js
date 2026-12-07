@@ -9,7 +9,6 @@ import {
   duplikujSekci,
   novaSekce,
   novaSekceBezRadku,
-  novyRadek,
   novyTakt,
   nastavTypSekce as nastavTypSekceModel,
   nastavKrat as nastavKratModel,
@@ -22,14 +21,24 @@ import {
   posunLinku as posunLinkuModel,
   normalizujZapis,
   nastavTaktuNaRadek as nastavTaktuNaRadekModel,
-  odeberTaktZeSekce,
   posunSekciVPoli,
-  pridejTaktDoRadku,
+  pridejTaktVSekci,
+  smazSekciVZapisu,
+  smazTaktVZapisu,
+  vlozRadekVSekci,
   rozdelRadekOdTaktu,
   rozdelSekciOdRadku,
   spojRadekSPredchozim,
   spojSeSPredchozi,
 } from './akordovyModel'
+import {
+  nastavSirku,
+  presunTab as presunTabModel,
+  pridejTab as pridejTabModel,
+  prizpusobTabyTaktu,
+  smazTab as smazTabModel,
+  upravTab as upravTabModel,
+} from './taby'
 
 const CHYBA_NACTENI = 'Akordový zápis se nepodařilo načíst.'
 const CHYBA_ULOZENI = 'Akordový zápis se nepodařilo uložit.'
@@ -79,11 +88,11 @@ export function useAkordovyEditor(verzeId) {
   // Volající (komponenta) MUSÍ napřed ověřit zpusobiZtratuZmenaVychozihoTaktu
   // a případně potvrdit u uživatele — tahle akce jen aplikuje.
   const nastavTakt = useCallback((novyDob, novaHodnota) => {
-    setZapis((prev) => ({
-      ...prev,
-      takt: { dob: novyDob, hodnota: novaHodnota },
-      sekce: aplikujZmenuVychozihoTaktu(prev.sekce, novyDob),
-    }))
+    setZapis((prev) => {
+      const takt = { dob: novyDob, hodnota: novaHodnota }
+      const sTaby = prizpusobTabyTaktu(prev, takt)
+      return { ...sTaby, takt, sekce: aplikujZmenuVychozihoTaktu(sTaby.sekce, novyDob) }
+    })
   }, [])
 
   const nastavTempo = useCallback((tempo) => {
@@ -105,7 +114,7 @@ export function useAkordovyEditor(verzeId) {
   }, [])
 
   const smazSekci = useCallback((sekceIdx) => {
-    setZapis((prev) => ({ ...prev, sekce: prev.sekce.filter((_, i) => i !== sekceIdx) }))
+    setZapis((prev) => smazSekciVZapisu(prev, sekceIdx))
   }, [])
 
   const nastavTypSekce = useCallback((sekceIdx, typ) => {
@@ -219,12 +228,9 @@ export function useAkordovyEditor(verzeId) {
   const vlozRadekPo = useCallback((sekceIdx, radekIdx) => {
     setZapis((prev) => ({
       ...prev,
-      sekce: prev.sekce.map((s, i) => {
-        if (i !== sekceIdx) return s
-        const radky = [...s.radky]
-        radky.splice(radekIdx + 1, 0, novyRadek(prev.takt.dob))
-        return { ...s, radky }
-      }),
+      sekce: prev.sekce.map((s, i) =>
+        i === sekceIdx ? vlozRadekVSekci(s, radekIdx, prev.takt.dob) : s,
+      ),
     }))
   }, [])
 
@@ -259,18 +265,13 @@ export function useAkordovyEditor(verzeId) {
     setZapis((prev) => ({
       ...prev,
       sekce: prev.sekce.map((s, i) =>
-        i === sekceIdx
-          ? { ...s, radky: s.radky.map((r, ri) => (ri === radekIdx ? pridejTaktDoRadku(r, prev.takt.dob) : r)) }
-          : s,
+        i === sekceIdx ? pridejTaktVSekci(s, radekIdx, prev.takt.dob) : s,
       ),
     }))
   }, [])
 
   const smazTakt = useCallback((sekceIdx, radekIdx, taktIdx) => {
-    setZapis((prev) => ({
-      ...prev,
-      sekce: prev.sekce.map((s, i) => (i === sekceIdx ? odeberTaktZeSekce(s, radekIdx, taktIdx) : s)),
-    }))
+    setZapis((prev) => smazTaktVZapisu(prev, sekceIdx, radekIdx, taktIdx))
   }, [])
 
   const upravBunku = useCallback((sekceIdx, radekIdx, taktIdx, dobaIdx, text) => {
@@ -343,6 +344,26 @@ export function useAkordovyEditor(verzeId) {
     }))
   }, [])
 
+  // --- tabové bloky (cil = {sekceIdx, misto} nebo null = odložené) ---
+
+  const pridejTab = useCallback((tab, cil) => {
+    setZapis((prev) => pridejTabModel(prev, tab, cil))
+  }, [])
+  const upravTab = useCallback((id, tab) => {
+    setZapis((prev) => upravTabModel(prev, id, tab))
+  }, [])
+  const presunTab = useCallback((id, cil) => {
+    setZapis((prev) => presunTabModel(prev, id, cil))
+  }, [])
+  const smazTab = useCallback((id) => {
+    setZapis((prev) => smazTabModel(prev, id))
+  }, [])
+  const nastavSirkuTabu = useCallback((id, sirka) => {
+    setZapis((prev) => nastavSirku(prev, id, sirka))
+  }, [])
+  // Převod `pod` počítá volající (může odmítnout s hláškou).
+  const nahradZapis = useCallback((novy) => setZapis(novy), [])
+
   // --- ukládání ---
 
   const uloz = useCallback(async () => {
@@ -410,6 +431,12 @@ export function useAkordovyEditor(verzeId) {
     smazVoltu,
     uloz,
     nastavTaktuNaRadek,
+    pridejTab,
+    upravTab,
+    presunTab,
+    smazTab,
+    nastavSirkuTabu,
+    nahradZapis,
   }
 }
 

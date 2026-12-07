@@ -10,6 +10,17 @@
 // repetice, NEBO HNED ZA NÍ (viz zkontrolujVyberProVoltu, stejná kontrola
 // jako na serveru v serializers.AkordovyZapisSerializer.validate).
 
+import {
+  duplikujTaby,
+  poSmazaniTaktu,
+  poVlozeniTaktu,
+  pridejOdlozene,
+  odloz,
+  rozdelTaby,
+  sTaby,
+  spojTaby,
+} from './taby'
+
 // Schéma 3 = schéma 2 + nepovinný `sekce[].typ` (typ sekce → barva akordů,
 // viz akordyTypy.js). Server přijímá 2 i 3, frontend od teď posílá 3.
 export const SCHEMA_ZAPISU = 3
@@ -301,12 +312,49 @@ export function odeberTaktZeSekce(sekce, radekIdx, taktIdx) {
     })
   }
 
-  return {
-    ...sekce,
-    radky: noveRadky,
-    repetice: posunPoOdstraneniTaktu(sekce.repetice, globalni),
-    volty: posunPoOdstraneniTaktu(sekce.volty || [], globalni),
-  }
+  const { zustavaji } = poSmazaniTaktu(sekce.taby || [], globalni, pocetTaktuVSekci(sekce) - 1)
+  return sTaby(
+    {
+      ...sekce,
+      radky: noveRadky,
+      repetice: posunPoOdstraneniTaktu(sekce.repetice, globalni),
+      volty: posunPoOdstraneniTaktu(sekce.volty || [], globalni),
+    },
+    zustavaji,
+  )
+}
+
+// Taby kotvené na smazaném taktu (nebo všechny, když sekce zůstane bez taktů).
+export function tabyOdlozeneSmazanim(sekce, radekIdx, taktIdx) {
+  const globalni = globalniIndexTaktu(sekce, radekIdx, taktIdx)
+  return poSmazaniTaktu(sekce.taby || [], globalni, pocetTaktuVSekci(sekce) - 1).odlozene
+}
+
+// Smazání taktu/sekce v celém zápisu — taby, které přijdou o místo, se odloží.
+export function smazTaktVZapisu(zapis, sekceIdx, radekIdx, taktIdx) {
+  const odlozene = tabyOdlozeneSmazanim(zapis.sekce[sekceIdx], radekIdx, taktIdx)
+  const sekce = zapis.sekce.map((s, i) => (i === sekceIdx ? odeberTaktZeSekce(s, radekIdx, taktIdx) : s))
+  return pridejOdlozene({ ...zapis, sekce }, odlozene)
+}
+
+export function smazSekciVZapisu(zapis, sekceIdx) {
+  const odlozene = (zapis.sekce[sekceIdx].taby || []).map(odloz)
+  return pridejOdlozene({ ...zapis, sekce: zapis.sekce.filter((_, i) => i !== sekceIdx) }, odlozene)
+}
+
+// Přidání taktu na konec řádku a nového řádku za `radekIdx` (-1 = na začátek).
+// Taby kotvené za vloženým taktem se posunou s ním.
+export function pridejTaktVSekci(sekce, radekIdx, dob) {
+  const index = globalniIndexTaktu(sekce, radekIdx, sekce.radky[radekIdx].takty.length)
+  const radky = sekce.radky.map((r, i) => (i === radekIdx ? pridejTaktDoRadku(r, dob) : r))
+  return sTaby({ ...sekce, radky }, poVlozeniTaktu(sekce.taby || [], index))
+}
+
+export function vlozRadekVSekci(sekce, radekIdx, dob) {
+  const index = globalniIndexTaktu(sekce, radekIdx + 1, 0)
+  const radky = [...sekce.radky]
+  radky.splice(radekIdx + 1, 0, novyRadek(dob))
+  return sTaby({ ...sekce, radky }, poVlozeniTaktu(sekce.taby || [], index))
 }
 
 // --- globální (v rámci sekce) index taktu — pro repetice ---
@@ -599,7 +647,8 @@ export function posunSekciVPoli(vsechnySekce, sekceIdx, smer) {
 // kopie (structuredClone), ať psaní do kopie nemutuje pole/objekty
 // sdílené s originálem.
 export function duplikujSekci(vsechnySekce, sekceIdx) {
-  const kopie = structuredClone(vsechnySekce[sekceIdx])
+  const zdroj = structuredClone(vsechnySekce[sekceIdx])
+  const kopie = zdroj.taby ? sTaby(zdroj, duplikujTaby(zdroj.taby)) : zdroj
   const nove = [...vsechnySekce]
   nove.splice(sekceIdx + 1, 0, kopie)
   return nove
@@ -644,21 +693,28 @@ export function rozdelSekciOdRadku(sekce, radekIdx) {
   const { horni: horniRepetice, dolni: dolniRepetice } = rozdelUsekyOdHranice(sekce.repetice, hraniceTaktu)
   const { horni: horniVolty, dolni: dolniVolty } = rozdelUsekyOdHranice(volty, hraniceTaktu)
 
-  const puvodni = {
-    ...sekce,
-    radky: sekce.radky.slice(0, radekIdx),
-    repetice: horniRepetice,
-    volty: horniVolty,
-  }
-  const nova = {
-    nazev: '',
-    // Výslovně zvolený typ (barva) platí i pro druhou půlku — jinak by
-    // bezejmenná sekce spadla na "jine".
-    ...(sekce.typ ? { typ: sekce.typ } : {}),
-    radky: sekce.radky.slice(radekIdx),
-    repetice: dolniRepetice,
-    volty: dolniVolty,
-  }
+  const taby = rozdelTaby(sekce.taby || [], hraniceTaktu)
+  const puvodni = sTaby(
+    {
+      ...sekce,
+      radky: sekce.radky.slice(0, radekIdx),
+      repetice: horniRepetice,
+      volty: horniVolty,
+    },
+    taby.horni,
+  )
+  const nova = sTaby(
+    {
+      nazev: '',
+      // Výslovně zvolený typ (barva) platí i pro druhou půlku — jinak by
+      // bezejmenná sekce spadla na "jine".
+      ...(sekce.typ ? { typ: sekce.typ } : {}),
+      radky: sekce.radky.slice(radekIdx),
+      repetice: dolniRepetice,
+      volty: dolniVolty,
+    },
+    taby.dolni,
+  )
   return { ok: true, puvodni, nova }
 }
 
@@ -670,7 +726,7 @@ export function rozdelSekciOdRadku(sekce, radekIdx) {
 export function spojSeSPredchozi(predchozi, aktualni) {
   const posun = pocetTaktuVSekci(predchozi)
   const posunUseku = (u) => ({ ...u, od_taktu: u.od_taktu + posun, do_taktu: u.do_taktu + posun })
-  return {
+  const spojena = {
     nazev: predchozi.nazev,
     ...(predchozi.typ ? { typ: predchozi.typ } : {}),
     ...(predchozi.krat ? { krat: predchozi.krat } : {}),
@@ -679,6 +735,7 @@ export function spojSeSPredchozi(predchozi, aktualni) {
     repetice: [...predchozi.repetice, ...aktualni.repetice.map(posunUseku)],
     volty: [...(predchozi.volty || []), ...(aktualni.volty || []).map(posunUseku)],
   }
+  return sTaby(spojena, spojTaby(predchozi.taby || [], aktualni.taby || [], posun))
 }
 
 // --- rozdělení řádku na Enter uprostřed (viz zadání) ---
