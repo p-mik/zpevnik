@@ -238,6 +238,11 @@ describe('rozložení a roztažení', () => {
     expect(rozlozTab(tab('a', {}, { delka: 2 }), sloty, 3, TAKT).odSlotu).toBe(2)
   })
 
+  it('čáry tabu leží na hranicích taktů, ne u políček', () => {
+    expect(rozlozTab(tab('a', {}, { delka: 2 }), sloty, 1, TAKT).cary).toEqual([216, 432])
+    expect(rozlozTab(tab('a', {}, { delka: 2, sirka: 24 }), sloty, 0, TAKT).cary).toEqual([0, 324])
+  })
+
   it('roztažený má políčka rovnoměrně', () => {
     const r = rozlozTab(tab('a', {}, { sirka: 16 }), sloty, 0, TAKT)
     expect(r.xs).toEqual([0, 54, 108, 162, 216, 270, 324, 378])

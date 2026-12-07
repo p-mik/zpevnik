@@ -130,6 +130,7 @@ def rozloz_tab(tab, sloty, lokalni_takt, takt, zuzit):
     přeteklo, se zúží na zbytek řádku; jinak se tab posune doleva.
 
     Vrací {"od_slotu", "do_slotu" (v taktech mřížky), "xs": [x políček],
+    "cary": [x začátku každého taktu tabu] (první = čára za jmény strun),
     "inset": odsazení textu od začátku políčka (jen u rovnoměrných),
     "po_dobach": bool, "zuzeny": bool}.
     """
@@ -150,8 +151,14 @@ def rozloz_tab(tab, sloty, lokalni_takt, takt, zuzit):
     na_dobu = na_takt // takt["dob"]
     po_dobach = sirka == delka * SLOUPCU_NA_TAKT and not zuzeny
 
+    def x_v(t):
+        i = min(int(t), n - 1)
+        return sloty[i]["od"] + (t - i) * (sloty[i]["do"] - sloty[i]["od"])
+
+    x0, x1 = x_v(s), x_v(s + w)
     xs = []
     if po_dobach:
+        cary = [slot["od"] for slot in sloty[int(s) : int(s) + delka]]
         for slot in sloty[int(s) : int(s) + delka]:
             kotvy = slot["kotvy"]
             if len(kotvy) == takt["dob"]:
@@ -162,17 +169,13 @@ def rozloz_tab(tab, sloty, lokalni_takt, takt, zuzit):
                 a = kotvy[0]
                 xs.extend(a + i * (slot["do"] - a) / na_takt for i in range(na_takt))
     else:
-
-        def x_v(t):
-            i = min(int(t), n - 1)
-            return sloty[i]["od"] + (t - i) * (sloty[i]["do"] - sloty[i]["od"])
-
-        x0, x1 = x_v(s), x_v(s + w)
+        cary = [x0 + k * (x1 - x0) / delka for k in range(delka)]
         xs = [x0 + i * (x1 - x0) / pocet for i in range(pocet)]
     return {
         "od_slotu": s,
         "do_slotu": s + w,
         "xs": xs,
+        "cary": cary,
         "po_dobach": po_dobach,
         "zuzeny": zuzeny,
     }

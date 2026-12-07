@@ -291,8 +291,13 @@ export function rozlozTab(tab, sloty, lokalniTakt, takt) {
     const i = Math.min(Math.floor(t), n - 1)
     return sloty[i].od + (t - i) * (sloty[i].do - sloty[i].od)
   }
+  const x0 = xV(s)
+  const x1 = xV(s + w)
   let xs = []
+  // Začátky taktů tabu: první je čára za jmény strun, další taktové čáry.
+  let cary
   if (poDobach) {
+    cary = sloty.slice(s, s + delka).map((slot) => slot.od)
     for (const slot of sloty.slice(s, s + delka)) {
       if (slot.kotvy.length === takt.dob) {
         slot.kotvy.forEach((a, b) => {
@@ -305,11 +310,10 @@ export function rozlozTab(tab, sloty, lokalniTakt, takt) {
       }
     }
   } else {
-    const x0 = xV(s)
-    const x1 = xV(s + w)
+    cary = Array.from({ length: delka }, (_, k) => x0 + (k * (x1 - x0)) / delka)
     xs = Array.from({ length: pocet }, (_, i) => x0 + (i * (x1 - x0)) / pocet)
   }
-  return { odSlotu: s, doSlotu: s + w, xs, poDobach, od: xV(s), do: xV(s + w) }
+  return { odSlotu: s, doSlotu: s + w, xs, cary, poDobach, od: x0, do: x1 }
 }
 
 // Položky potřebují `odSlotu`, `doSlotu`, `popisekOd`, `obsahDo`.

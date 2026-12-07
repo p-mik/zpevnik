@@ -73,7 +73,7 @@ export default function TabyVrstva({
     if (!struny.length) return []
     const r = rozlozTab(tab, sloty, lokalniTakt, takt)
     const xs = r.poDobach ? r.xs : r.xs.map((x) => x + ODSAZENI_AKORDU)
-    const popisekDo = r.odSlotu === 0 ? sloty[0].od - 2 : xs[0] - 3
+    const popisekDo = r.cary[0] - 3 // jména strun před čárou na začátku tabu
     const konce = struny.flatMap((s) =>
       tab.mrizka[s].flatMap((text, i) => (text ? [xs[i] + text.length * SIRKA_ZNAKU] : [])),
     )
@@ -140,6 +140,7 @@ export default function TabyVrstva({
                 tab={p.tab}
                 struny={p.struny}
                 xs={p.xs.map((x) => x - levy)}
+                cary={p.cary.map((x) => x - levy)}
                 popisekDo={p.popisekDo - levy}
               />
             </div>

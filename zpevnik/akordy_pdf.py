@@ -131,8 +131,7 @@ POD_ODSAZENI = 3  # od taktové čáry
 # --- tabové bloky ---
 TAB_MEZERA_PRUHU = 5  # mezi dvěma pruhy tabů pod jedním řádkem
 TAB_MEZERA_BLOKU = 6  # navíc kolem bloku mezi řádky
-TAB_ODSTUP_POPISKU = 2  # jméno struny před prvním políčkem
-TAB_ODSAZENI_CARY = 2  # taktová čára uvnitř tabu před prvním políčkem taktu
+TAB_ODSAZENI_TEXTU = 5  # roztažený tab: text od čáry taktu
 TAB_BARVA_CARY = "#C4C3BB"
 KRAT_ODSAZENI = 8  # `2x` odkazované sekce od místa první taktové čáry
 CHORD_BASELINE_OFFSET = 19  # od horního okraje řádkového pásu
@@ -444,12 +443,9 @@ def _poloz_tab(tab, sloty, lokalni_takt, mrizka):
     scale = mrizka["scale"]
     r = rozloz_tab(tab, sloty, lokalni_takt, mrizka["takt"], mrizka["zuzit"])
     if not r["po_dobach"]:
-        r["xs"] = [x + POD_ODSAZENI * scale for x in r["xs"]]
-    popisek_do = (
-        mrizka["x0"] - POD_ODSTUP_STRUNY * scale
-        if r["od_slotu"] == 0
-        else r["xs"][0] - TAB_ODSTUP_POPISKU * scale
-    )
+        r["xs"] = [x + TAB_ODSAZENI_TEXTU * scale for x in r["xs"]]
+    # Jména strun před čárou na začátku tabu (= hranice taktu).
+    popisek_do = r["cary"][0] - POD_ODSTUP_STRUNY * scale
     znak = mrizka["sirka_znaku"]
     konce = [
         r["xs"][i] + len(text) * znak for s in struny for i, text in enumerate(tab["mrizka"][s]) if text
@@ -531,14 +527,14 @@ def _kresli_tab(c, polozeny, y_prvni, mrizka, zakryte_od=()):
     velikost = _velikost_pod(mrizka["velikost_akordu"])
     vyska_linky = _vyska_linky_tabu(scale)
     tab, xs = polozeny["tab"], polozeny["xs"]
-    na_takt = len(xs) // tab["delka"]
 
     c.setStrokeColor(HexColor(TAB_BARVA_CARY))
     c.setLineWidth(TLOUSTKA_CARY * 0.7)
     horni = y_prvni + velikost * 0.75
     dolni = y_prvni - (len(polozeny["struny"]) - 1) * vyska_linky - velikost * 0.15
-    for k in range(1, tab["delka"]):
-        x = xs[k * na_takt] - TAB_ODSAZENI_CARY * scale
+    # Čára za jmény strun a taktové čáry na hranicích taktů (ne podle políček,
+    # ať lícují s čarami akordů nad tabem).
+    for x in polozeny["cary"]:
         c.line(x, dolni, x, horni)
 
     c.setFont(FONT_POPISEK, velikost)
