@@ -11,6 +11,18 @@ export function vyberFit(sirkaStranky, vyskaStranky) {
   return vyskaStranky / sirkaStranky > POMER_VYSOKE_STRANKY ? 'width' : 'contain'
 }
 
+// Výška A4 vůči šířce.
+export const POMER_A4 = 841.89 / 595.28
+
+// Scale vysoké stránky ('width'). Na displeji na výšku (iPad na pódiu) plná
+// šířka. Na displeji na šířku by plná šířka nafoukla noty přes celou obrazovku,
+// proto nanejvýš tak velké jako stránka A4 vidět celá (stejně jako krátká píseň).
+export function scaleVysokeStranky(sirkaStranky, dostupnaSirka, dostupnaVyska) {
+  const naSirku = dostupnaSirka / sirkaStranky
+  if (dostupnaSirka <= dostupnaVyska) return naSirku
+  return Math.min(naSirku, dostupnaVyska / (sirkaStranky * POMER_A4))
+}
+
 export function jeNizObsah({ scrollTop, clientHeight, scrollHeight }) {
   return scrollTop + clientHeight < scrollHeight - REZERVA_KONCE
 }

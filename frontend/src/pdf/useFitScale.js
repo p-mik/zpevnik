@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { vyberFit } from './stageScroll'
+import { scaleVysokeStranky, vyberFit } from './stageScroll'
 
 // Spočítá render-scale, kterým se stránka vejde do kontejneru — 'width'
 // (běžná čtečka, svisle se scrolluje), 'contain' (celá stránka naráz) nebo
@@ -41,10 +41,14 @@ export function useFitScale(pdfDoc, containerRef, fitMode = 'width') {
         fitMode === 'stage'
           ? vyberFit(naturalWidth, naturalHeight)
           : fitMode
-      const next =
-        fit === 'contain'
-          ? Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight)
-          : availableWidth / naturalWidth
+      let next
+      if (fit === 'contain') {
+        next = Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight)
+      } else if (fitMode === 'stage') {
+        next = scaleVysokeStranky(naturalWidth, availableWidth, availableHeight)
+      } else {
+        next = availableWidth / naturalWidth
+      }
       if (!cancelled && next > 0) setScale(next)
     }
 

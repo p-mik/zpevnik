@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { jeNizObsah, jeTap, krokScrollu, vyberFit } from './stageScroll'
+import {
+  POMER_A4,
+  jeNizObsah,
+  jeTap,
+  krokScrollu,
+  scaleVysokeStranky,
+  vyberFit,
+} from './stageScroll'
 import { akceKlavesy } from './usePagingKeys'
 
 describe('vyberFit', () => {
@@ -12,6 +19,19 @@ describe('vyberFit', () => {
     expect(vyberFit(612, 792)).toBe('contain')
     expect(vyberFit(595, 622)).toBe('contain')
     expect(vyberFit(842, 595)).toBe('contain')
+  })
+})
+
+describe('scaleVysokeStranky', () => {
+  test('displej na výšku: plná šířka', () => {
+    expect(scaleVysokeStranky(595, 768, 1024)).toBeCloseTo(768 / 595)
+  })
+  test('displej na šířku: jen jako celá A4', () => {
+    expect(scaleVysokeStranky(595.28, 1847, 1100)).toBeCloseTo(1100 / 841.89)
+  })
+  test('malý displej na šířku: omezí ho výška', () => {
+    expect(scaleVysokeStranky(595, 700, 600)).toBeCloseTo(600 / (595 * POMER_A4))
+    expect(scaleVysokeStranky(595, 500, 480)).toBeCloseTo(480 / (595 * POMER_A4))
   })
 })
 
