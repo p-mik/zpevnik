@@ -86,11 +86,12 @@ export function barvaTypuVar(typ) {
 // Kořen: A-H + volitelně #/b/is/es. Kvalita: libovolná kombinace povolených
 // kousků. Za lomítkem může být čistý kořen (C/E, Am/G → BAS, v PDF zmenšený
 // index) nebo celý akord s kvalitou (G#m7/D#m7, C/Am7 → DRUHÝ AKORD v téže
-// době, oba plnou velikostí). Koncový ! = stopka. Stejný vzor je v backendu.
+// době, oba plnou velikostí). Koncový ! = stopka. Koncová šipka ↑/↓ (stopka /
+// nechat znít) je součást akordu, v PDF černě za ním. Stejný vzor je v backendu.
 const KOREN = '[A-H](?:#|b|is|es)?'
 const KVALITA = '(?:maj|mi|m|-|dim|°|ø|\\+|aug|sus2|sus4|sus|add|13|11|9|7|6|5|4|2|b5|#5|b9|#9|#11|b13)*'
 const AKORD = `${KOREN}${KVALITA}`
-export const AKORD_RE = new RegExp(`^(${AKORD})(?:/(${AKORD}))?(!)?$`)
+export const AKORD_RE = new RegExp(`^(${AKORD})(?:/(${AKORD}))?(!)?([↑↓])?$`)
 const KOREN_RE = new RegExp(`^${KOREN}$`)
 
 // Riff (F2): hraná věc, která není akord — jen číslice a hrací značky a aspoň
@@ -102,11 +103,11 @@ const RIFF_JADRO_RE = /[0-9/\\~]/
 //  druh: 'prazdne' | 'akord' | 'akordy' | 'riff' | 'text'
 //  ('akordy' = víc akordů oddělených mezerami; slepená písmena se nedělí)
 //  akord ((první) akord bez basu a stopky), bas (čistý kořen za lomítkem),
-//  akord2 (druhý akord za lomítkem, má-li kvalitu), stopka
-//  stopka, text: u druhu 'text'/'riff' text k vykreslení (bez uvozovek / `=`)
+//  akord2 (druhý akord za lomítkem, má-li kvalitu), stopka,
+//  sipka ('↑' / '↓' za akordem, jinak null), text: u druhu 'text'/'riff' text k vykreslení (bez uvozovek / `=`)
 export function rozlozBunku(text) {
   const t = text || ''
-  const prazdne = { akord: null, bas: null, akord2: null, stopka: false }
+  const prazdne = { akord: null, bas: null, akord2: null, stopka: false, sipka: null }
   if (t === '') return { druh: 'prazdne', ...prazdne, text: '' }
   if (t.length >= 2 && t[0] === '"' && t[t.length - 1] === '"') {
     return { druh: 'text', ...prazdne, text: t.slice(1, -1) }
@@ -129,6 +130,7 @@ export function rozlozBunku(text) {
     bas: jeBas ? zaLomitkem : null,
     akord2: zaLomitkem !== null && !jeBas ? zaLomitkem : null,
     stopka: m[3] !== undefined,
+    sipka: m[4] ?? null,
     text: t,
   }
 }

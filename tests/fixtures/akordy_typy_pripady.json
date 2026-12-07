@@ -30,7 +30,7 @@
     ["   ", "jine"],
     ["Něco jiného", "jine"]
   ],
-  "_bunka": "[text, druh, akord, bas, stopka, vykresli, akord2]",
+  "_bunka": "[text, druh, akord, bas, stopka, vykresli, akord2, sipka]",
   "bunka": [
     ["", "prazdne", null, null, false, "", null],
     ["F", "akord", "F", null, false, "F", null],
@@ -86,6 +86,13 @@
     ["EE", "text", null, null, false, "EE", null],
     ["D #", "text", null, null, false, "D #", null],
     ["G#m7/D#m7", "akord", "G#m7", null, false, "G#m7/D#m7", "D#m7"],
-    ["\"E E\"", "text", null, null, false, "E E", null]
+    ["\"E E\"", "text", null, null, false, "E E", null],
+    ["C↑", "akord", "C", null, false, "C↑", null, "↑"],
+    ["Am7↓", "akord", "Am7", null, false, "Am7↓", null, "↓"],
+    ["C/E↓", "akord", "C", "E", false, "C/E↓", null, "↓"],
+    ["G!↑", "akord", "G", null, true, "G!↑", null, "↑"],
+    ["Am G↓", "akordy", null, null, false, "Am G↓", null, null],
+    ["↑C", "text", null, null, false, "↑C", null, null],
+    ["C↑↓", "text", null, null, false, "C↑↓", null, null]
   ]
 }

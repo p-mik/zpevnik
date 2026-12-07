@@ -223,13 +223,15 @@ def _sirka_bunky(text, velikost):
     return _sirka_akordu(r, velikost)
 
 
-def _sirka_akordu(r, velikost):
+def _sirka_akordu(r, velikost, se_sipkou=True):
     sirka = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
     if r["bas"]:
         sirka += pdfmetrics.stringWidth("/" + r["bas"], FONT_AKORD, velikost * BAS_POMER_VELIKOSTI)
     elif r["akord2"]:
         # Dva akordy v jedné době (G#m7/D#m7): oba plnou velikostí.
         sirka += pdfmetrics.stringWidth("/" + r["akord2"], FONT_AKORD, velikost)
+    if se_sipkou and r.get("sipka"):
+        sirka += pdfmetrics.stringWidth(r["sipka"], FONT_AKORD, velikost)
     return sirka
 
 
@@ -255,11 +257,11 @@ def _kresli_bunku(c, text, x_stred, y_baseline, velikost, barva_akordu):
     x = x_stred - _sirka_bunky(text, velikost) / 2
     mezera = pdfmetrics.stringWidth(" ", FONT_AKORD, velikost)
     for akord in r.get("akordy") or [r]:
-        _kresli_akord(c, akord, x, y_baseline, velikost)
+        _kresli_akord(c, akord, x, y_baseline, velikost, barva_akordu)
         x += _sirka_akordu(akord, velikost) + mezera
 
 
-def _kresli_akord(c, r, x_start, y_baseline, velikost):
+def _kresli_akord(c, r, x_start, y_baseline, velikost, barva_akordu):
     c.setFont(FONT_AKORD, velikost)
     sirka_hlavni = pdfmetrics.stringWidth(r["akord"], FONT_AKORD, velikost)
     c.drawString(x_start, y_baseline, r["akord"])
@@ -273,9 +275,16 @@ def _kresli_akord(c, r, x_start, y_baseline, velikost):
             y_baseline - velikost * BAS_POSUN_DOLU,
             "/" + r["bas"],
         )
+    sirka_bez_sipky = _sirka_akordu(r, velikost, se_sipkou=False)
+    if r.get("sipka"):
+        # Šipka (stopka / nechat znít) černě, ne barvou sekce.
+        c.setFont(FONT_AKORD, velikost)
+        c.setFillColor(HexColor(BARVA_INK))
+        c.drawString(x_start + sirka_bez_sipky, y_baseline, r["sipka"])
+        c.setFillColor(barva_akordu)
     if r["stopka"]:
         c.circle(
-            x_start + _sirka_akordu(r, velikost) / 2,
+            x_start + sirka_bez_sipky / 2,
             y_baseline - velikost * STOPKA_POD_BASELINE,
             max(STOPKA_POLOMER * velikost / VELIKOST_AKORDU, 0.4),
             stroke=0,

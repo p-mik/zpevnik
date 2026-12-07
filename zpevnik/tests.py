@@ -3013,6 +3013,7 @@ class AkordyRozborBunkyTests(TestCase):
                 self.assertEqual(r["bas"], bas)
                 self.assertEqual(r["akord2"], zbytek[0] if zbytek else None)
                 self.assertEqual(r["stopka"], stopka)
+                self.assertEqual(r["sipka"], zbytek[1] if len(zbytek) > 1 else None)
                 if druh in ("text", "riff", "akordy"):
                     self.assertEqual(r["text"], vykresli)
 
