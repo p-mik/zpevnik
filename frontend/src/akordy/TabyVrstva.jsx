@@ -48,6 +48,7 @@ export default function TabyVrstva({
   onPointerDownTabu,
   onKlikTabu,
   onUpravit,
+  onDuplikovat,
   onOdlozit,
   onSmazat,
   onSirka,
@@ -160,6 +161,9 @@ export default function TabyVrstva({
               <div className="tab-menu">
                 <button type="button" onClick={() => onUpravit(p.tab.id)}>
                   Upravit
+                </button>
+                <button type="button" onClick={() => onDuplikovat(p.tab.id)}>
+                  Duplikovat
                 </button>
                 <button type="button" onClick={() => onOdlozit(p.tab.id)}>
                   Odložit

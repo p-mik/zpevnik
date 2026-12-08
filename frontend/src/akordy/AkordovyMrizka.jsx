@@ -46,6 +46,7 @@ import TabyVrstva from './TabyVrstva'
 import { useTabyEditoru } from './useTabyEditoru'
 import {
   MAX_TABU,
+  duplikujTab,
   kotva,
   najdiTab,
   popisTabu,
@@ -223,6 +224,19 @@ export default function AkordovyMrizka({
     setOkenko({ id, cil: null, popisek: 'Uložit' })
   }
 
+  function duplikovatTab(id) {
+    if (vsechnyTaby(zapis).length >= MAX_TABU) {
+      taby.zrusVyber()
+      setHlaskaTabu(`V dokumentu může být nejvýš ${MAX_TABU} tabů.`)
+      return
+    }
+    const vysledek = duplikujTab(zapis, id)
+    if (!vysledek.id) return
+    onNahradZapis(vysledek.zapis)
+    taby.vyber(vysledek.id)
+    setHlaskaTabu('Kopie je v odložených a vybraná — ťukni, kam ji umístit.')
+  }
+
   function vlozitZOkenka(tab) {
     nastrojRef.current = tab.nastroj
     if (okenko.id) onUpravTab(okenko.id, tab)
@@ -254,6 +268,7 @@ export default function AkordovyMrizka({
     onPointerDownTabu: taby.naPointerDown,
     onKlikTabu: taby.naKlik,
     onUpravit: upravitTab,
+    onDuplikovat: duplikovatTab,
     onOdlozit: (id) => {
       taby.zrusVyber()
       onPresunTab(id, null)
@@ -628,6 +643,9 @@ export default function AkordovyMrizka({
               <div className="tab-odlozeny-akce">
                 <button type="button" onClick={() => upravitTab(t.id)}>
                   Upravit
+                </button>
+                <button type="button" onClick={() => duplikovatTab(t.id)}>
+                  Duplikovat
                 </button>
                 <button type="button" onClick={() => setMazanyTab(t.id)}>
                   Smazat

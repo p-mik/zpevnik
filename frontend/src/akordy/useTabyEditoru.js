@@ -69,6 +69,7 @@ export function useTabyEditoru(onPresun) {
     vybrany,
     tazeni,
     zrusVyber: () => setVybrany(null),
+    vyber: setVybrany,
     naPointerDown,
     naKlik,
     // Ťuk na cíl s vybraným tabem.

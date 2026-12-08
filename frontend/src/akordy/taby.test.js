@@ -12,6 +12,7 @@ import {
 import {
   NASTROJE,
   dalsiPolicko,
+  duplikujTab,
   duplikujTaby,
   hodnotyNaMrizku,
   jeTazeni,
@@ -230,6 +231,24 @@ const sloty = [0, 1, 2, 3].map((t) => ({
   kotvy: [0, 1, 2, 3].map((b) => t * 216 + b * 54 + 8),
   sirky: [54, 54, 54, 54],
 }))
+
+describe('duplikace', () => {
+  it('kopie umístěného tabu jde do odložených s novým id, originál zůstává', () => {
+    const puvodni = { ...tab('a', { A: { 0: '5' } }, { sirka: 12 }), misto: pod(1) }
+    const z = zapis(sekce([2], [puvodni]))
+    const { zapis: po, id } = duplikujTab(z, 'a', () => 'b')
+    expect(id).toBe('b')
+    expect(mista(po.sekce[0].taby)).toEqual([['a', pod(1)]])
+    const { misto: _m, ...bezMista } = puvodni
+    expect(po.odlozene_taby).toEqual([{ ...bezMista, id: 'b' }])
+    po.odlozene_taby[0].mrizka.A[0] = '7'
+    expect(po.sekce[0].taby[0].mrizka.A[0]).toBe('5')
+  })
+  it('neznámé id nic nemění', () => {
+    const z = zapis(sekce([1]))
+    expect(duplikujTab(z, 'x')).toEqual({ zapis: z, id: null })
+  })
+})
 
 describe('rozložení a roztažení', () => {
   it('nestažený tab sedí na doby, u konce řádku se posune', () => {

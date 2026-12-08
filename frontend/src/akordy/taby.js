@@ -240,6 +240,14 @@ export function smazTab(zapis, id) {
   )
 }
 
+// Kopie tabu (i se šířkou) do odložených, odkud se umístí jako každý jiný.
+export function duplikujTab(zapis, id, vytvorId = noveId) {
+  const nalez = najdiTab(zapis, id)
+  if (!nalez) return { zapis, id: null }
+  const kopie = { ...odloz(structuredClone(nalez.tab)), id: vytvorId() }
+  return { zapis: pridejOdlozene(zapis, [kopie]), id: kopie.id }
+}
+
 export function presunTab(zapis, id, cil) {
   const nalez = najdiTab(zapis, id)
   if (!nalez) return zapis
